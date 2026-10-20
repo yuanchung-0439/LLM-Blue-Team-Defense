@@ -1,0 +1,60 @@
+"""Guard 自動探索、分組與啟動預載。"""
+
+from __future__ import annotations
+
+import importlib
+import inspect
+import logging
+import pkgutil
+from collections.abc import Iterable
+
+import app.guards as guards_package
+from app.guards.base import BaseGuard, Stage
+
+__all__ = ["discover_guard_classes", "load_all_guards"]
+
+logger = logging.getLogger(__name__)
+
+
+def discover_guard_classes() -> tuple[type[BaseGuard], ...]:
+    """探索 `app.guards` 下可具現化、且定義於各模組內的 Guard。"""
+    discovered: dict[str, type[BaseGuard]] = {}
+    modules = sorted(
+        info.name
+        for info in pkgutil.walk_packages(
+            guards_package.__path__, prefix=f"{guards_package.__name__}."
+        )
+        if info.name != __name__
+    )
+    for module_name in modules:
+        try:
+            module = importlib.import_module(module_name)
+        except Exception:
+            logger.exception("無法匯入 Guard 模組，已略過：%s", module_name)
+            continue
+        for _, candidate in inspect.getmembers(module, inspect.isclass):
+            if (
+                candidate is not BaseGuard
+                and issubclass(candidate, BaseGuard)
+                and candidate.__module__ == module_name
+                and not inspect.isabstract(candidate)
+            ):
+                discovered[candidate.name] = candidate
+    return tuple(discovered[name] for name in sorted(discovered))
+
+
+async def load_all_guards(
+    guard_classes: Iterable[type[BaseGuard]] | None = None,
+) -> dict[Stage, list[BaseGuard]]:
+    """逐一預載 Guard；單一 Guard 失敗時記錄並略過。"""
+    by_stage: dict[Stage, list[BaseGuard]] = {}
+    classes = discover_guard_classes() if guard_classes is None else tuple(guard_classes)
+    for guard_class in classes:
+        try:
+            guard = guard_class()
+            await guard.load()
+        except Exception:
+            logger.exception("Guard 載入失敗，已略過：%s", guard_class.__name__)
+            continue
+        by_stage.setdefault(guard.stage, []).append(guard)
+    return by_stage

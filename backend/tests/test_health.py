@@ -26,8 +26,11 @@ def test_readyz_reports_loaded_guard_count() -> None:
     with TestClient(app) as client:
         response = client.get("/readyz")
 
+        loaded = sum(len(group) for group in app.state.guards.values())
+
     assert response.status_code == 200
-    assert response.json() == {"guards_loaded": 0}
+    assert response.json() == {"guards_loaded": loaded}
+    assert loaded >= 2  # 至少有 input.normalize、input.size
 
 
 def test_cors_allows_configured_frontend_origin() -> None:
