@@ -1,0 +1,140 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@config "../tailwind.config.ts";
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  --background: #071426;
+  --foreground: #e8f0fb;
+  --card: #0c1e33;
+  --card-foreground: #e8f0fb;
+  --popover: #0c1e33;
+  --popover-foreground: #e8f0fb;
+  --primary: #7dd3fc;
+  --primary-foreground: #071426;
+  --secondary: #183653;
+  --secondary-foreground: #e8f0fb;
+  --muted: #17304a;
+  --muted-foreground: #b9c9d8;
+  --accent: #214a68;
+  --accent-foreground: #e8f0fb;
+  --destructive: #f87171;
+  --border: #2b4966;
+  --input: #2b4966;
+  --ring: #7dd3fc;
+  --radius: 0.75rem;
+  font-family:
+    Inter, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  color: var(--foreground);
+  background: var(--background);
+}
+
+button,
+a {
+  outline-offset: 4px;
+}
+
+.app-shell {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 2rem;
+  background:
+    linear-gradient(120deg, rgb(20 80 120 / 18%), transparent 42%),
+    #071426;
+}
+
+.status-panel {
+  width: min(100%, 46rem);
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 1.5rem;
+  padding: clamp(1.5rem, 5vw, 3.5rem);
+  border: 1px solid #2b4966;
+  border-radius: 1rem;
+  background: #0c1e33;
+  box-shadow: 0 1.5rem 4rem rgb(0 0 0 / 28%);
+}
+
+.mark {
+  display: grid;
+  place-items: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  color: #7dd3fc;
+  border: 1px solid #386888;
+  border-radius: 0.75rem;
+  background: #102b45;
+}
+
+.system-name {
+  margin: 0 0 1.25rem;
+  color: #9eb4c9;
+  font-size: 0.875rem;
+}
+
+h1 {
+  margin: 0;
+  max-width: 18ch;
+  font-size: clamp(2rem, 6vw, 3.75rem);
+  line-height: 1.08;
+  letter-spacing: -0.035em;
+}
+
+.description {
+  max-width: 58ch;
+  margin: 1.5rem 0;
+  color: #b9c9d8;
+  line-height: 1.75;
+}
+
+.status-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: #a7f3d0;
+  font-weight: 650;
+}
+
+@media (max-width: 36rem) {
+  .status-panel {
+    grid-template-columns: 1fr;
+  }
+}
