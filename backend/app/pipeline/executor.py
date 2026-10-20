@@ -4,7 +4,8 @@
 1. 依層執行；同層互不相依的 Guard 以 `asyncio.gather` 平行執行。
 2. SANITIZE 的 `modified_text` 依 Guard 註冊順序套用到 `ctx.current_text`，下一層讀到改寫後文字。
 3. 任一層出現 BLOCK 且策略 `fail_fast` → 立即短路，後續層不執行（也不呼叫 LLM）。
-4. Guard 例外或逾時 → 依 `on_error`（fail_open / fail_closed）轉成 ALLOW / BLOCK，原因記為 `guard_error:<型別>`。
+4. Guard 例外或逾時 → 依 `on_error`（fail_open / fail_closed）轉成 ALLOW / BLOCK，
+   原因記為 `guard_error:<型別>`。
 5. 每個 Guard 有獨立 timeout（設定 `timeout`，預設 2 秒）。
 6. 每筆結果依序填入 `seq`、加入 `ctx.results`，並呼叫 `ctx.emit()`（演練台 SSE）。
 
@@ -85,7 +86,9 @@ class Pipeline:
             actions += await self._run_batch(stage, rest, ctx)
         return Action.worst(*actions)
 
-    async def _run_batch(self, stage: Stage, guards: Sequence[BaseGuard], ctx: GuardContext) -> list[Action]:
+    async def _run_batch(
+        self, stage: Stage, guards: Sequence[BaseGuard], ctx: GuardContext
+    ) -> list[Action]:
         results = await asyncio.gather(*(self._run_one(g, ctx) for g in guards))
         for r in results:  # 依註冊順序記錄與套用，結果可重現
             r.seq = len(ctx.results)

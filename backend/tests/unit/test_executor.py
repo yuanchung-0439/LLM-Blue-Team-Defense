@@ -72,7 +72,10 @@ def test_empty_pipeline_allows() -> None:
 def test_worst_action_wins_and_seq_assigned() -> None:
     guards = {
         Stage.INPUT: [fake("input.a", Stage.INPUT)],
-        Stage.DLP: [fake("dlp.a", Stage.DLP, Action.SANITIZE, rewrite="<M>"), fake("dlp.b", Stage.DLP, Action.FLAG)],
+        Stage.DLP: [
+            fake("dlp.a", Stage.DLP, Action.SANITIZE, rewrite="<M>"),
+            fake("dlp.b", Stage.DLP, Action.FLAG),
+        ],
         Stage.PROMPT: [fake("prompt.a", Stage.PROMPT)],
     }
     ctx = make_ctx()
@@ -121,12 +124,14 @@ def test_sanitized_text_flows_to_next_stage() -> None:
     d = run(Pipeline(guards, FakePolicy()), ctx)
     assert d.action is Action.SANITIZE
     assert nxt.seen == ["pii(norm(x))"]  # type: ignore[attr-defined]
-    assert ctx.current_text == "pii(norm(x))" and ctx.normalized_text == "norm(x)" and ctx.original_text == "x"
+    assert ctx.current_text == "pii(norm(x))"
+    assert ctx.normalized_text == "norm(x)" and ctx.original_text == "x"
 
 
 def test_normalize_runs_before_other_input_guards() -> None:
     other = fake("input.size", Stage.INPUT, sleep=0.01)
-    guards = {Stage.INPUT: [other, fake("input.normalize", Stage.INPUT, Action.SANITIZE, rewrite="N")]}
+    norm = fake("input.normalize", Stage.INPUT, Action.SANITIZE, rewrite="N")
+    guards = {Stage.INPUT: [other, norm]}
     ctx = make_ctx("raw")
     run(Pipeline(guards, FakePolicy()), ctx)
     assert other.seen == ["N"]  # type: ignore[attr-defined]
@@ -143,8 +148,11 @@ def test_normalize_block_short_circuits_input_stage() -> None:
 
 # ---------- 逾時與錯誤 ----------
 
-@pytest.mark.parametrize(("on_error", "expected"), [("fail_closed", Action.BLOCK), ("fail_open", Action.ALLOW)])
-def test_timeout_follows_on_error(on_error: Literal["fail_open", "fail_closed"], expected: Action) -> None:
+OnError = Literal["fail_open", "fail_closed"]
+ON_ERROR_CASES = [("fail_closed", Action.BLOCK), ("fail_open", Action.ALLOW)]
+
+@pytest.mark.parametrize(("on_error", "expected"), ON_ERROR_CASES)
+def test_timeout_follows_on_error(on_error: OnError, expected: Action) -> None:
     pol = FakePolicy(on_error=on_error, cfgs={"dlp.slow": {"timeout": 0.05}})
     guards = {Stage.DLP: [fake("dlp.slow", Stage.DLP, sleep=1.0)]}
     ctx = make_ctx()
@@ -155,8 +163,8 @@ def test_timeout_follows_on_error(on_error: Literal["fail_open", "fail_closed"],
     assert ctx.results[0].reasons == ["guard_error:TimeoutError"]
 
 
-@pytest.mark.parametrize(("on_error", "expected"), [("fail_closed", Action.BLOCK), ("fail_open", Action.ALLOW)])
-def test_exception_follows_on_error(on_error: Literal["fail_open", "fail_closed"], expected: Action) -> None:
+@pytest.mark.parametrize(("on_error", "expected"), ON_ERROR_CASES)
+def test_exception_follows_on_error(on_error: OnError, expected: Action) -> None:
     guards = {Stage.PROMPT: [fake("prompt.bad", Stage.PROMPT, error=RuntimeError)]}
     ctx = make_ctx()
     d = run(Pipeline(guards, FakePolicy(on_error=on_error)), ctx)

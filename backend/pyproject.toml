@@ -1,0 +1,58 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "blueteam"
+version = "0.1.0"
+description = "LLM 藍隊防禦閘道後端"
+requires-python = ">=3.11"
+dependencies = [
+    "alembic>=1.14",
+    "arq>=0.26",
+    "asyncpg>=0.30",
+    "fastapi>=0.115",
+    "httpx>=0.28",
+    "litellm>=1.57",
+    "passlib[bcrypt]>=1.7.4",
+    "pydantic-settings>=2.7",
+    "python-jose[cryptography]>=3.4",
+    "python-ulid>=3.0",
+    "redis>=5.2",
+    "sqlalchemy[asyncio]>=2.0",
+    "sse-starlette>=2.2",
+    "structlog>=24.4",
+    "uvicorn[standard]>=0.34",
+]
+
+[project.optional-dependencies]
+dev = [
+    "mypy>=1.14",
+    "pytest>=8.3",
+    "pytest-asyncio>=0.25",
+    "ruff>=0.9",
+]
+
+[tool.setuptools.packages.find]
+include = ["app*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "ASYNC"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+plugins = ["pydantic.mypy"]
+exclude = ["^alembic/"]
+
+[[tool.mypy.overrides]]
+module = ["jose.*", "passlib.*"]
+ignore_missing_imports = true

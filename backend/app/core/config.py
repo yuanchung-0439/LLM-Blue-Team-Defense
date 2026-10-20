@@ -1,0 +1,37 @@
+from typing import Annotated
+
+from pydantic import Field, field_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """由環境變數或本機 `.env` 載入的應用程式設定。"""
+
+    model_config = SettingsConfigDict(
+        env_file=("../.env", ".env"),
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    database_url: str
+    redis_url: str
+    jwt_secret: str = Field(min_length=32)
+    jwt_expire_minutes: int = 60
+    cors_origins: Annotated[list[str], NoDecode] = ["http://localhost:5173"]
+    ollama_base_url: str = "http://localhost:11434"
+    default_model: str = "ollama/llama3.1:8b"
+    judge_model: str = "ollama/qwen2.5:7b"
+    guard_device: str = "cpu"
+    pii_salt: str = Field(min_length=16)
+    demo_mode: bool = False
+
+    @field_validator("cors_origins", mode="before")
+    @classmethod
+    def split_cors_origins(cls, value: object) -> object:
+        """支援 `.env.example` 使用的逗號分隔來源清單。"""
+        if isinstance(value, str):
+            return [origin.strip() for origin in value.split(",") if origin.strip()]
+        return value
+
+
+settings = Settings()
