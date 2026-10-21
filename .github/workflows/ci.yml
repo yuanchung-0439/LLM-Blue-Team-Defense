@@ -96,7 +96,10 @@ jobs:
           python-version: "3.11"
       - name: pip-audit
         working-directory: backend
-        run: python -m pip install -e . pip-audit && python -m pip_audit
+        run: |
+          python -m pip install -U pip setuptools
+          python -m pip install -e . pip-audit
+          python -m pip_audit --skip-editable
       - uses: actions/setup-node@v4
         with:
           node-version: "20"

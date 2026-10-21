@@ -17,7 +17,7 @@ dependencies = [
     "opencc-python-reimplemented>=0.1.7",
     "passlib[bcrypt]>=1.7.4",
     "pydantic-settings>=2.7",
-    "python-jose[cryptography]>=3.4",
+    "pyjwt>=2.10",
     "python-ulid>=3.0",
     "redis>=5.2",
     "sqlalchemy[asyncio]>=2.0",
@@ -57,5 +57,5 @@ plugins = ["pydantic.mypy"]
 exclude = ["^alembic/"]
 
 [[tool.mypy.overrides]]
-module = ["jose.*", "passlib.*"]
+module = ["passlib.*"]
 ignore_missing_imports = true
