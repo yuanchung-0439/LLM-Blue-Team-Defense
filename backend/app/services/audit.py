@@ -1,0 +1,142 @@
+"""將單次 GuardContext 批次持久化為請求、結果與安全事件。"""
+
+from __future__ import annotations
+
+import hashlib
+from decimal import Decimal
+from typing import Any
+from uuid import UUID
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import settings
+from app.db.models import GuardResult as GuardResultRow
+from app.db.models import Request, SecurityEvent
+from app.db.session import async_session_factory
+from app.guards.base import Action, GuardResult, Stage
+from app.pipeline.context import GuardContext
+
+
+async def persist(
+    ctx: GuardContext,
+    *,
+    session: AsyncSession | None = None,
+    source: str = "api",
+    model: str | None = None,
+    api_key_id: str | None = None,
+    client_ip: str | None = None,
+) -> None:
+    """一次 commit 寫入 request、guard_results 與必要的 security_event。"""
+    if session is not None:
+        await _persist_rows(ctx, session, source, model, api_key_id, client_ip)
+        return
+    async with async_session_factory() as owned_session:
+        await _persist_rows(ctx, owned_session, source, model, api_key_id, client_ip)
+
+
+async def _persist_rows(
+    ctx: GuardContext,
+    session: AsyncSession,
+    source: str,
+    model: str | None,
+    api_key_id: str | None,
+    client_ip: str | None,
+) -> None:
+    worst = _worst_result(ctx.results)
+    usage = ctx.usage or {}
+    rows: list[Any] = [
+        Request(
+            id=ctx.request_id,
+            tenant_id=UUID(ctx.tenant_id),
+            user_id=_uuid_or_none(ctx.user_id),
+            api_key_id=_uuid_or_none(api_key_id),
+            session_id=ctx.session_id,
+            source=source,
+            model=model or settings.default_model,
+            policy_version_id=_policy_version_id(ctx.policy),
+            input_redacted=ctx.current_text,
+            input_hash=hashlib.sha256(ctx.original_text.encode("utf-8")).hexdigest(),
+            output_redacted=ctx.llm_output,
+            decision=(worst.action if worst else Action.ALLOW).value,
+            blocked_stage=(worst.stage.value if worst and worst.action is Action.BLOCK else None),
+            attack_category=_category(worst),
+            risk_score=max((r.score for r in ctx.results if r.score is not None), default=None),
+            prompt_tokens=_integer(usage.get("prompt_tokens")),
+            completion_tokens=_integer(usage.get("completion_tokens")),
+            cost_usd=_decimal(usage.get("cost_usd")),
+            latency_guard_ms=round(sum(r.latency_ms for r in ctx.results)),
+            latency_llm_ms=_integer(usage.get("latency_ms")),
+            latency_total_ms=_integer(usage.get("latency_total_ms")),
+            client_ip=client_ip,
+        )
+    ]
+    rows.extend(
+        _guard_row(ctx.request_id, result, index) for index, result in enumerate(ctx.results)
+    )
+    if worst is not None and worst.action in {Action.BLOCK, Action.FLAG}:
+        rows.append(
+            SecurityEvent(
+                request_id=ctx.request_id,
+                severity="high" if worst.action is Action.BLOCK else "medium",
+                category=_category(worst) or worst.guard,
+                summary=f"{worst.guard} 判定為 {worst.action.value}",
+            )
+        )
+    session.add_all(rows)
+    await session.commit()
+
+
+def _guard_row(request_id: str, result: GuardResult, index: int) -> GuardResultRow:
+    direction = "output" if result.stage is Stage.OUTPUT else "input"
+    error = next(
+        (r.removeprefix("guard_error:") for r in result.reasons if r.startswith("guard_error:")),
+        None,
+    )
+    return GuardResultRow(
+        request_id=request_id,
+        stage=result.stage.value,
+        guard=result.guard,
+        direction=direction,
+        action=result.action.value,
+        score=result.score,
+        reasons=result.reasons,
+        findings=result.findings,
+        latency_ms=result.latency_ms,
+        error=error,
+        seq=result.seq if result.seq is not None else index,
+    )
+
+
+def _worst_result(results: list[GuardResult]) -> GuardResult | None:
+    return max(results, key=lambda result: result.action.severity, default=None)
+
+
+def _category(result: GuardResult | None) -> str | None:
+    if result is None:
+        return None
+    return result.reasons[0].split("@", 1)[0] if result.reasons else result.guard
+
+
+def _policy_version_id(policy: Any) -> UUID | None:
+    value = policy.get("id") if isinstance(policy, dict) else getattr(policy, "id", None)
+    return _uuid_or_none(value)
+
+
+def _uuid_or_none(value: object) -> UUID | None:
+    try:
+        return UUID(str(value)) if value is not None else None
+    except ValueError:
+        return None
+
+
+def _integer(value: object) -> int | None:
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def _decimal(value: object) -> Decimal | None:
+    if isinstance(value, (int, float, str)) and not isinstance(value, bool):
+        try:
+            return Decimal(str(value))
+        except ArithmeticError:
+            return None
+    return None
