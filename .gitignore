@@ -58,6 +58,8 @@ test-results/
 
 # ===== 模型與快取（體積大，不進 Git）=====
 models/
+# ORM 的 models 套件是程式碼，不是模型檔
+!backend/app/db/models/
 hf-cache/
 .cache/
 *.safetensors
