@@ -7,7 +7,7 @@ from typing import Any, Literal
 
 import pytest
 
-from app.guards.base import Action, BaseGuard, GuardResult, Stage
+from app.guards.base import Action, BaseGuard, GuardConfig, GuardResult, Stage
 from app.pipeline.context import GuardContext
 from app.pipeline.decision import Decision, aggregate
 from app.pipeline.executor import Pipeline
@@ -171,6 +171,27 @@ def test_exception_follows_on_error(on_error: OnError, expected: Action) -> None
     r = ctx.results[0]
     assert d.action is expected and r.guard == "prompt.bad" and r.stage is Stage.PROMPT
     assert r.reasons == ["guard_error:RuntimeError"]
+
+
+def test_timeout_default_comes_from_config_model() -> None:
+    class SlowConfig(GuardConfig):
+        timeout: float = 0.05
+
+    slow = fake("dlp.slow", Stage.DLP, sleep=1.0)
+    type(slow).ConfigModel = SlowConfig
+    ctx = make_ctx()
+    t0 = time.perf_counter()
+    d = run(Pipeline({Stage.DLP: [slow]}, FakePolicy()), ctx)  # 策略未指定 timeout
+    assert time.perf_counter() - t0 < 0.5
+    assert d.blocked and ctx.results[0].reasons == ["guard_error:TimeoutError"]
+
+
+def test_invalid_config_follows_on_error() -> None:
+    pol = FakePolicy(on_error="fail_open", cfgs={"dlp.a": {"timeout": -1}})
+    ctx = make_ctx()
+    d = run(Pipeline({Stage.DLP: [fake("dlp.a", Stage.DLP, Action.BLOCK)]}, pol), ctx)
+    assert d.action is Action.ALLOW
+    assert ctx.results[0].reasons == ["guard_error:ValidationError"]
 
 
 # ---------- 平行與其他 ----------

@@ -100,9 +100,11 @@ class Pipeline:
 
     async def _run_one(self, guard: BaseGuard, ctx: GuardContext) -> GuardResult:
         cfg = self.policy.cfg(guard.name)
-        timeout = float(cfg.get("timeout", DEFAULT_TIMEOUT))
         t0 = time.perf_counter()
         try:
+            # 經 ConfigModel 取得逾時，才會套用各 Guard 自訂的預設值（例如 LLM 類 Guard 較長）；
+            # 設定不合法時 ValidationError 一併依 on_error 處理。
+            timeout = guard.parse_config(cfg).timeout
             res = await asyncio.wait_for(guard.check(ctx, cfg), timeout=timeout)
         except Exception as e:  # 逾時、模型錯誤都依 on_error 處理，不讓單一 Guard 拖垮請求
             action = Action.BLOCK if self.policy.on_error == "fail_closed" else Action.ALLOW

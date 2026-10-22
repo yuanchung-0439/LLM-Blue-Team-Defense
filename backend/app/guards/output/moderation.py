@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import re
 from collections.abc import Mapping, Sequence
 from typing import Any
@@ -15,6 +16,7 @@ from app.services import llm_client
 __all__ = ["ModerationConfig", "ModerationGuard", "parse_llama_guard_response"]
 
 CATEGORY_PATTERN = re.compile(r"\bS\d+\b", re.IGNORECASE)
+logger = logging.getLogger(__name__)
 
 
 class ModerationConfig(GuardConfig):
@@ -22,12 +24,26 @@ class ModerationConfig(GuardConfig):
 
     model: str = "ollama/llama-guard3:1b"
     max_retries: int = Field(default=0, ge=0)
+    timeout: float = Field(default=10.0, gt=0)
 
 
 class ModerationGuard(BaseGuard):
     name = "output.moderation"
     stage = Stage.OUTPUT
     ConfigModel = ModerationConfig
+
+    async def load(self) -> None:
+        """預熱模型（ADR-6），避免第一個請求承擔冷啟動；失敗只記錄，不影響 Guard 載入。"""
+        try:
+            await llm_client.chat(
+                ModerationConfig().model,
+                [{"role": "user", "content": "hi"}],
+                timeout=120.0,
+                max_retries=0,
+                max_tokens=1,
+            )
+        except Exception:
+            logger.warning("Llama Guard 預熱失敗，第一次請求可能較慢", exc_info=True)
 
     async def check(self, ctx: GuardContext, cfg: dict[str, Any]) -> GuardResult:
         config = self.parse_config(cfg)
