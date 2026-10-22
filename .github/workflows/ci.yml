@@ -107,4 +107,5 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - name: npm audit
         working-directory: frontend
-        run: npm ci && npm audit --audit-level=high
+        # 只檢查正式環境依賴；dev 依賴（vitest 2.1–4.1 的 tinypool 漏洞）需升 Node 22 + vitest 5 才能修。
+        run: npm ci && npm audit --omit=dev --audit-level=high

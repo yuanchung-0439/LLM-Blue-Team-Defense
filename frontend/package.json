@@ -13,6 +13,9 @@
     "test": "vitest run",
     "gen:api": "openapi-typescript http://localhost:8000/openapi.json -o src/api/schema.d.ts"
   },
+  "overrides": {
+    "dompurify": "^3.4.17"
+  },
   "dependencies": {
     "@hookform/resolvers": "^3.10.0",
     "@microsoft/fetch-event-source": "^2.0.1",
