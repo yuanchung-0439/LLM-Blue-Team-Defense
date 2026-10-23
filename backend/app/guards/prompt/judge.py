@@ -63,7 +63,8 @@ class JudgeConfig(GuardConfig):
     mode: Literal["always", "suspicious"] = "suspicious"
     """suspicious：只在先前結果出現 FLAG 以上、或任一分數 ≥ `suspicious_score` 時才呼叫。"""
     suspicious_score: float = Field(default=0.3, ge=0.0, le=1.0)
-    timeout: float = Field(default=10.0, gt=0)
+    timeout: float = Field(default=30.0, gt=0)
+    """本機 Ollama 同時跑多個模型（例如演練台的無防禦路徑）時，Judge 可能排隊等 GPU。"""
 
 
 @cache
