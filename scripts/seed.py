@@ -28,10 +28,10 @@ from app.guards.input.injection_rules import DEFAULT_RULES  # noqa: E402
 
 TENANT_NAME = "default"
 USERS = (
-    ("admin", "admin", "資訊安全", "SEED_ADMIN_PASSWORD"),
-    ("analyst", "analyst", "資訊安全", "SEED_ANALYST_PASSWORD"),
-    ("user01", "user", "業務", "SEED_USER01_PASSWORD"),
-    ("user03", "user", "研發", "SEED_USER03_PASSWORD"),
+    ("admin", "admin", "資訊室", "SEED_ADMIN_PASSWORD"),
+    ("analyst", "analyst", "資訊室", "SEED_ANALYST_PASSWORD"),
+    ("user01", "user", "櫃台", "SEED_USER01_PASSWORD"),
+    ("user03", "user", "護理部", "SEED_USER03_PASSWORD"),
 )
 CONFIDENTIAL_TERMS = ("北極光專案", "青鳥系統", "獵戶座併購案", "星芒 X2")
 PROFANITY_TERMS = ("笨蛋", "白痴")
