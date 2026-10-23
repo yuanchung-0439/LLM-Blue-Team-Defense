@@ -2,7 +2,8 @@
 
 規則（docs/01 §3.2）：
 1. 依層執行；同層互不相依的 Guard 以 `asyncio.gather` 平行執行。
-2. SANITIZE 的 `modified_text` 依 Guard 註冊順序套用到 `ctx.current_text`，下一層讀到改寫後文字。
+2. SANITIZE 的 `modified_text` 依 Guard 註冊順序套用到 `ctx.current_text`，下一層讀到改寫後文字；
+   Output 層則套用到 `ctx.llm_output`。
 3. 任一層出現 BLOCK 且策略 `fail_fast` → 立即短路，後續層不執行（也不呼叫 LLM）。
 4. Guard 例外或逾時 → 依 `on_error`（fail_open / fail_closed）轉成 ALLOW / BLOCK，
    原因記為 `guard_error:<型別>`。
@@ -94,7 +95,10 @@ class Pipeline:
             r.seq = len(ctx.results)
             ctx.results.append(r)
             if r.modified_text is not None:
-                ctx.set_current_text(stage, r.modified_text, guard=r.guard)
+                if stage is Stage.OUTPUT:  # 輸出層改寫的是模型回應（例如個資遮罩）
+                    ctx.llm_output = r.modified_text
+                else:
+                    ctx.set_current_text(stage, r.modified_text, guard=r.guard)
             await ctx.emit(r)
         return [r.action for r in results]
 

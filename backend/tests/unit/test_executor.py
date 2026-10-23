@@ -235,6 +235,14 @@ def test_output_stage_and_decision_scoped_to_run() -> None:
     assert [r.seq for r in ctx.results] == [0, 1]
 
 
+def test_output_stage_rewrites_llm_output_not_input() -> None:
+    guards = {Stage.OUTPUT: [fake("output.pii", Stage.OUTPUT, Action.SANITIZE, rewrite="<MASKED>")]}
+    ctx = make_ctx("使用者問題", llm_output="電話 0912345678")
+    d = run(Pipeline(guards, FakePolicy()), ctx, output=True)
+    assert d.action is Action.SANITIZE
+    assert ctx.llm_output == "<MASKED>" and ctx.current_text == "使用者問題"
+
+
 def test_aggregate_tie_keeps_first() -> None:
     rs = [GuardResult(guard=f"dlp.{n}", stage=Stage.DLP, action=Action.BLOCK) for n in "ab"]
     assert aggregate(rs).guard == "dlp.a"

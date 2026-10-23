@@ -21,8 +21,14 @@ class CaptureSession:
         self.rows: list[object] = []
         self.commits = 0
 
+    def add(self, row: object) -> None:
+        self.rows.append(row)
+
     def add_all(self, rows: list[object]) -> None:
         self.rows.extend(rows)
+
+    async def flush(self) -> None:
+        pass
 
     async def commit(self) -> None:
         self.commits += 1

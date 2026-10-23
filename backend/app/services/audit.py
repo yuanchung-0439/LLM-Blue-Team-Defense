@@ -82,7 +82,11 @@ async def _persist_rows(
                 summary=f"{worst.guard} 判定為 {worst.action.value}",
             )
         )
-    session.add_all(rows)
+    # models 之間沒有 relationship，unit of work 不保證插入順序：先 flush request 以滿足
+    # guard_results / security_events 的外鍵，仍在同一個交易內一次 commit。
+    session.add(rows[0])
+    await session.flush()
+    session.add_all(rows[1:])
     await session.commit()
 
 

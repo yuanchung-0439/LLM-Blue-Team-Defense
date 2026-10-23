@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api import gateway
 from app.core.config import settings
 from app.guards.base import Stage
 from app.guards.registry import load_all_guards
@@ -23,7 +24,9 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["X-Request-ID", "Retry-After"],
 )
+app.include_router(gateway.router)
 
 
 @app.get("/healthz")
