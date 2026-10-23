@@ -28,12 +28,13 @@ dependencies = [
     "tiktoken>=0.8",
     "uvicorn[standard]>=0.34",
     # ---- 防禦模型（版本取自 smoke test 實測，eval/notebooks/00-detector-smoke-test.ipynb）----
-    # llm-guard 會鎖 transformers / presidio / regex 的精確版本，升級前需重跑 smoke test。
-    "llm-guard==0.3.16",
-    "presidio-analyzer==2.2.358",
-    "presidio-anonymizer==2.2.358",
+    # 不使用 llm-guard：0.3.16 已停止維護，且鎖死含已知漏洞的 transformers 4.51.3 等版本（2026-10-21 決定）。
+    # 需要的掃描改為自建：注入 = DeBERTa 直接載入、隱形字元 = input.normalize、Secrets = detect-secrets。
+    # 只用 presidio-analyzer 偵測；遮罩自行以區段替換實作（presidio-anonymizer 會把 cryptography 卡在含漏洞的 48.x）。
+    "detect-secrets>=1.5",
+    "presidio-analyzer==2.2.364",
     "spacy==3.8.16",
-    "transformers==4.51.3",
+    "transformers>=5.10,<6",
     "torch==2.14.1",
     "zh-core-web-sm @ https://github.com/explosion/spacy-models/releases/download/zh_core_web_sm-3.8.0/zh_core_web_sm-3.8.0-py3-none-any.whl",
 ]
