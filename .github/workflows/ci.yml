@@ -52,7 +52,7 @@ jobs:
           cache: pip
           cache-dependency-path: backend/pyproject.toml
       - name: 安裝後端依賴
-        run: python -m pip install --upgrade pip && python -m pip install -e ".[dev]"
+        run: python -m pip install --upgrade pip && python -m pip install -e ".[dev]" --extra-index-url https://download.pytorch.org/whl/cpu
       - name: Ruff
         run: python -m ruff check .
       - name: mypy
@@ -98,7 +98,7 @@ jobs:
         working-directory: backend
         run: |
           python -m pip install -U pip setuptools
-          python -m pip install -e . pip-audit
+          python -m pip install -e . pip-audit --extra-index-url https://download.pytorch.org/whl/cpu
           python -m pip_audit --skip-editable
       - uses: actions/setup-node@v4
         with:

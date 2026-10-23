@@ -27,6 +27,15 @@ dependencies = [
     "structlog>=24.4",
     "tiktoken>=0.8",
     "uvicorn[standard]>=0.34",
+    # ---- 防禦模型（版本取自 smoke test 實測，eval/notebooks/00-detector-smoke-test.ipynb）----
+    # llm-guard 會鎖 transformers / presidio / regex 的精確版本，升級前需重跑 smoke test。
+    "llm-guard==0.3.16",
+    "presidio-analyzer==2.2.358",
+    "presidio-anonymizer==2.2.358",
+    "spacy==3.8.16",
+    "transformers==4.51.3",
+    "torch==2.14.1",
+    "zh-core-web-sm @ https://github.com/explosion/spacy-models/releases/download/zh_core_web_sm-3.8.0/zh_core_web_sm-3.8.0-py3-none-any.whl",
 ]
 
 [project.optional-dependencies]
@@ -40,6 +49,16 @@ dev = [
 
 [tool.setuptools.packages.find]
 include = ["app*"]
+
+# torch 一律用 CPU 版（GUARD_DEVICE=cpu；避免 Linux 上從 PyPI 裝到含 CUDA 的數 GB 版本）。
+# pip 不讀這段，用 pip 安裝時需加 `--extra-index-url https://download.pytorch.org/whl/cpu`。
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
