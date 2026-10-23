@@ -8,13 +8,20 @@ from app.api import gateway
 from app.core.config import settings
 from app.guards.base import Stage
 from app.guards.registry import load_all_guards
+from app.services.pubsub import ReloadSubscriber, guard_reloaders
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    """保留應用啟停鉤子；後續 Guard 任務會在此預載模型。"""
+    """啟動時預載全部 Guard（ADR-6）並訂閱熱更新頻道。"""
     app.state.guards = await load_all_guards()
-    yield
+    subscriber = ReloadSubscriber(guard_reloaders(app.state.guards))
+    subscriber.start()
+    app.state.reload_subscriber = subscriber
+    try:
+        yield
+    finally:
+        await subscriber.stop()
 
 
 app = FastAPI(title="LLM Blue Team Defense", lifespan=lifespan)
