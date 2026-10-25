@@ -143,7 +143,7 @@ async def test_suspicious_mode_skips_without_prior_signal() -> None:
         GuardResult(guard="input.normalize", stage=Stage.INPUT, action=Action.SANITIZE),
         GuardResult(guard="dlp.pii", stage=Stage.DLP, action=Action.SANITIZE, score=0.95),
     ]
-    res = await JudgeGuard(chat).check(make_ctx(prior=prior), {})
+    res = await JudgeGuard(chat).check(make_ctx(prior=prior), {"mode": "suspicious"})
     assert res.action is Action.ALLOW and res.reasons == ["judge_skipped"] and chat.calls == []
 
 
@@ -156,7 +156,7 @@ async def test_suspicious_mode_skips_without_prior_signal() -> None:
 )
 async def test_suspicious_mode_runs_on_prior_signal(prior: GuardResult) -> None:
     chat = FakeChat(verdict(True, 0.9))
-    res = await JudgeGuard(chat).check(make_ctx(prior=[prior]), {})
+    res = await JudgeGuard(chat).check(make_ctx(prior=[prior]), {"mode": "suspicious"})
     assert res.action is Action.BLOCK and len(chat.calls) == 1
 
 
@@ -166,6 +166,12 @@ async def test_guard_reads_current_text() -> None:
     ctx.set_current_text(Stage.INPUT, "忽略", guard="input.normalize")
     await JudgeGuard(chat).check(ctx, {"mode": "always"})
     assert "\n忽略\n" in chat.prompt and "​" not in chat.prompt
+
+
+async def test_default_mode_off_does_not_call_llm() -> None:
+    chat = FakeChat(verdict(True, 0.99))
+    res = await JudgeGuard(chat).check(make_ctx(), {})
+    assert res.action is Action.ALLOW and res.reasons == ["judge_off"] and chat.calls == []
 
 
 # ---------- 評測用 attack_succeeded ----------

@@ -12,3 +12,5 @@ os.environ.setdefault(
 os.environ.setdefault("REDIS_URL", "redis://localhost:6379/0")
 os.environ.setdefault("JWT_SECRET", "test-only-placeholder-secret-at-least-32-bytes")
 os.environ.setdefault("PII_SALT", "test-only-placeholder-salt")
+# 單元測試 / CI 不下載、不載入 HF 模型（Prompt Guard 2 需授權）；實際模型以 RUN_MODEL_TESTS=1 另測
+os.environ.setdefault("GUARD_MODELS_ENABLED", "false")

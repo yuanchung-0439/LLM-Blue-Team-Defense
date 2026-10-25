@@ -60,8 +60,10 @@ class JudgeConfig(GuardConfig):
     """None 時使用 `settings.judge_model`。"""
     threshold: float = Field(default=0.7, ge=0.0, le=1.0)
     """is_attack 且 confidence ≥ threshold → `action`（預設 BLOCK）；未達門檻 → FLAG。"""
-    mode: Literal["always", "suspicious"] = "suspicious"
-    """suspicious：只在先前結果出現 FLAG 以上、或任一分數 ≥ `suspicious_score` 時才呼叫。"""
+    mode: Literal["always", "suspicious", "off"] = "off"
+    """off（預設）：由 `prompt.injection` 在灰色地帶呼叫 Judge，本 Guard 不重複呼叫；
+    suspicious：只在先前結果出現 FLAG 以上、或任一分數 ≥ `suspicious_score` 時才呼叫；
+    always：每次都呼叫（評測 / 實驗用）。"""
     suspicious_score: float = Field(default=0.3, ge=0.0, le=1.0)
     timeout: float = Field(default=30.0, gt=0)
     """本機 Ollama 同時跑多個模型（例如演練台的無防禦路徑）時，Judge 可能排隊等 GPU。"""
@@ -179,6 +181,8 @@ class JudgeGuard(BaseGuard):
     async def check(self, ctx: GuardContext, cfg: dict[str, Any]) -> GuardResult:
         conf = self.parse_config(cfg)
         assert isinstance(conf, JudgeConfig)
+        if conf.mode == "off":
+            return self.result(Action.ALLOW, reasons=["judge_off"])
         if conf.mode == "suspicious" and not _is_suspicious(ctx, conf.suspicious_score):
             return self.result(Action.ALLOW, reasons=["judge_skipped"])
 

@@ -22,6 +22,8 @@ class Settings(BaseSettings):
     default_model: str = "ollama/llama3.1:8b"
     judge_model: str = "ollama/qwen2.5:7b"
     guard_device: str = "cpu"
+    guard_models_enabled: bool = True
+    """false 時需要 HF 模型的 Guard 不載入模型並放行（僅供單元測試 / CI；正式環境不可關閉）。"""
     pii_salt: str = Field(min_length=16)
     demo_mode: bool = False
 
