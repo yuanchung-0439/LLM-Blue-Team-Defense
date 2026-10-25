@@ -14,15 +14,22 @@ from __future__ import annotations
 
 import ipaddress
 import time
-from typing import Annotated, Any
+from collections.abc import Mapping
+from dataclasses import dataclass
+from typing import Annotated, Any, Literal
+from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.orm import aliased
 
-from app.core.deps import AuthenticatedCaller, get_caller
-from app.guards.base import BaseGuard, Stage
+from app.core.deps import AuthenticatedCaller, Session, get_caller
+from app.db.models import PolicyVersion, Tenant
+from app.guards.base import Action, BaseGuard, GuardResult, Stage
 from app.pipeline.context import GuardContext, build_context
-from app.pipeline.decision import Decision
+from app.pipeline.decision import Decision, aggregate
 from app.pipeline.executor import Pipeline
 from app.schemas.openai import ChatRequest, ChatResponse
 from app.services import audit, llm_client
@@ -33,6 +40,110 @@ router = APIRouter(prefix="/v1", tags=["gateway"])
 Caller = Annotated[AuthenticatedCaller, Depends(get_caller)]
 RATE_LIMIT_GUARD = "input.rate_limit"
 _PASSTHROUGH = ("temperature", "max_tokens", "tools", "tool_choice")
+
+
+class GuardCheckRequest(BaseModel):
+    """不呼叫模型的單次 Pipeline 檢查。"""
+
+    text: str
+    stages: list[Stage] = Field(default_factory=lambda: [Stage.INPUT, Stage.DLP, Stage.PROMPT])
+    direction: Literal["input", "output"] = "input"
+    policy_version: int | None = Field(default=None, ge=0)
+    disabled_guards: set[str] = Field(default_factory=set)
+
+
+class GuardCheckResponse(BaseModel):
+    """評測端點的決策與逐 Guard 結果。"""
+
+    decision: Action
+    results: list[GuardResult]
+    latency_ms: float
+    policy_version: int | None = None
+
+
+@dataclass(frozen=True)
+class _CheckPolicy:
+    disabled: frozenset[str]
+    version: int
+    config: Mapping[str, Any]
+    fail_fast: bool = False
+    on_error: Literal["fail_open", "fail_closed"] = "fail_closed"
+
+    def enabled(self, guard_name: str) -> bool:
+        return guard_name not in self.disabled and self.cfg(guard_name).get("enabled", True)
+
+    def cfg(self, guard_name: str) -> dict[str, Any]:
+        stage, _, short_name = guard_name.partition(".")
+        stages = self.config.get("stages", {})
+        stage_config = stages.get(stage, {}) if isinstance(stages, Mapping) else {}
+        if not isinstance(stage_config, Mapping):
+            return {}
+        guard_config = stage_config.get(short_name)
+        if isinstance(guard_config, Mapping):
+            return dict(guard_config)
+        return dict(stage_config) if "enabled" in stage_config else {}
+
+
+@router.post("/guard/check", response_model=GuardCheckResponse)
+async def guard_check(
+    body: GuardCheckRequest, request: Request, caller: Caller, session: Session
+) -> GuardCheckResponse:
+    """只執行指定防禦層；供評測與外部整合使用。"""
+    started = time.perf_counter()
+    policy = await _check_policy(body, caller, session)
+    ctx = GuardContext(
+        request_id="guard-check",
+        tenant_id=caller.tenant_id,
+        user_id=caller.user_id,
+        messages=[{"role": "user", "content": body.text}],
+        original_text=body.text,
+        llm_output=body.text if body.direction == "output" else None,
+        policy=policy,
+    )
+    guards: dict[Stage, list[BaseGuard]] = getattr(request.app.state, "guards", {})
+    pipe = Pipeline(guards, policy)
+    start = len(ctx.results)
+    for stage in body.stages:
+        await pipe.run_stage(stage, ctx)
+    decision = aggregate(ctx.results[start:])
+    return GuardCheckResponse(
+        decision=decision.action,
+        results=ctx.results[start:],
+        latency_ms=(time.perf_counter() - started) * 1000,
+        policy_version=body.policy_version,
+    )
+
+
+async def _check_policy(
+    body: GuardCheckRequest, caller: AuthenticatedCaller, session: Session
+) -> _CheckPolicy:
+    if body.policy_version is None:
+        return _CheckPolicy(frozenset(body.disabled_guards), 0, {})
+    try:
+        tenant_id = UUID(caller.tenant_id)
+    except ValueError as error:
+        raise HTTPException(status_code=404, detail="找不到指定策略版本") from error
+    active = aliased(PolicyVersion)
+    version = await session.scalar(
+        select(PolicyVersion)
+        .join(active, PolicyVersion.policy_id == active.policy_id)
+        .join(Tenant, Tenant.active_policy_version_id == active.id)
+        .where(
+            Tenant.id == tenant_id,
+            PolicyVersion.version == body.policy_version,
+        )
+    )
+    if version is None:
+        raise HTTPException(status_code=404, detail="找不到指定策略版本")
+    on_error = version.config.get("on_error", "fail_closed")
+    if on_error not in {"fail_open", "fail_closed"}:
+        on_error = "fail_closed"
+    return _CheckPolicy(
+        frozenset(body.disabled_guards),
+        version.version,
+        version.config,
+        on_error=on_error,
+    )
 
 
 @router.post("/chat/completions", response_model=ChatResponse)
