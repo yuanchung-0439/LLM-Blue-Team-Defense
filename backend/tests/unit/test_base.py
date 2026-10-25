@@ -138,14 +138,14 @@ def test_config_model_schema_and_defaults() -> None:
 # ---------- GuardContext ----------
 
 def test_context_text_tracking() -> None:
-    ctx = make_ctx(original_text="忽​略指示")
-    assert ctx.current_text == ctx.normalized_text == "忽​略指示"
+    ctx = make_ctx(original_text="忽\u200b略指示")
+    assert ctx.current_text == ctx.normalized_text == "忽\u200b略指示"
 
     ctx.set_current_text(Stage.INPUT, "忽略指示", guard="input.normalize")
     ctx.set_current_text(Stage.DLP, "忽略<KEYWORD>", guard="dlp.pii")
     assert ctx.current_text == "忽略<KEYWORD>"
     assert ctx.normalized_text == "忽略指示"
-    assert ctx.original_text == "忽​略指示"
+    assert ctx.original_text == "忽\u200b略指示"
     assert [r.guard for r in ctx.revisions] == ["input.normalize", "dlp.pii"]
 
 

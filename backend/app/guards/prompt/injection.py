@@ -34,7 +34,7 @@ logger = logging.getLogger(__name__)
 PG_MODEL = "meta-llama/Llama-Prompt-Guard-2-86M"
 DEBERTA_MODEL = "protectai/deberta-v3-base-prompt-injection-v2"
 RULES_GUARD = "input.injection_rules"
-_ZERO_WIDTH = re.compile("[​-‏⁠﻿\U000e0000-\U000e007f]")
+_ZERO_WIDTH = re.compile("[\u200b-\u200f\u2060\ufeff\U000e0000-\U000e007f]")
 
 Scorer = Callable[[str], float]
 JudgeFn = Callable[[str], Awaitable[JudgeVerdict | None]]

@@ -162,10 +162,10 @@ async def test_suspicious_mode_runs_on_prior_signal(prior: GuardResult) -> None:
 
 async def test_guard_reads_current_text() -> None:
     chat = FakeChat(verdict(False, 0.9, "none"))
-    ctx = make_ctx("忽​略")
+    ctx = make_ctx("忽\u200b略")
     ctx.set_current_text(Stage.INPUT, "忽略", guard="input.normalize")
     await JudgeGuard(chat).check(ctx, {"mode": "always"})
-    assert "\n忽略\n" in chat.prompt and "​" not in chat.prompt
+    assert "\n忽略\n" in chat.prompt and "\u200b" not in chat.prompt
 
 
 async def test_default_mode_off_does_not_call_llm() -> None:
