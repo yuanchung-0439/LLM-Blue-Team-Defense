@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api import gateway
-from app.api.admin import auth, playground
+from app.api.admin import api_keys, auth, dashboard, dictionaries, events, playground
 from app.api.admin import eval as eval_api
 from app.core.config import settings
 from app.guards.base import Stage
@@ -36,7 +36,15 @@ app.add_middleware(
     expose_headers=["X-Request-ID", "Retry-After"],
 )
 app.include_router(gateway.router)
-for admin_router in (auth.router, eval_api.router, playground.router):
+for admin_router in (
+    auth.router,
+    api_keys.router,
+    dictionaries.router,
+    events.router,
+    dashboard.router,
+    eval_api.router,
+    playground.router,
+):
     app.include_router(admin_router)
 
 

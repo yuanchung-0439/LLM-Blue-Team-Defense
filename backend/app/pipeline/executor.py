@@ -43,8 +43,11 @@ DEFAULT_TIMEOUT = 2.0
 class PipelinePolicy(Protocol):
     """Pipeline 對策略快照的最小需求；正式型別為 `PolicySnapshot`。"""
 
-    fail_fast: bool
-    on_error: Literal["fail_open", "fail_closed"]
+    @property
+    def fail_fast(self) -> bool: ...
+
+    @property
+    def on_error(self) -> Literal["fail_open", "fail_closed"]: ...
 
     def enabled(self, guard_name: str) -> bool: ...
 
