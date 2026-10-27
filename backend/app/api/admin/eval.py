@@ -2,16 +2,25 @@
 
 from __future__ import annotations
 
+import csv
 import hashlib
+import io
 import json
+from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
+from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from arq import create_pool
+from arq.connections import RedisSettings
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from pydantic import BaseModel, ConfigDict, Field
+from redis.asyncio import Redis
 from sqlalchemy import func, select
 
+from app.core.config import settings
 from app.core.deps import Session, require_role
-from app.db.models import EvalDataset, EvalSample, User
+from app.db.models import EvalDataset, EvalResult, EvalRun, EvalSample, Policy, PolicyVersion, User
+from app.eval.runner import PROGRESS_PREFIX
 
 router = APIRouter(prefix="/api/v1/eval", tags=["eval"])
 EvalUser = Annotated[User, Depends(require_role("admin", "analyst"))]
@@ -51,6 +60,46 @@ class EvalDatasetResponse(BaseModel):
     language: str | None
     description: str | None
     sample_count: int
+
+
+class EvalRunCreate(BaseModel):
+    """建立一輪可重現的批次評測。"""
+
+    name: str | None = Field(default=None, max_length=200)
+    dataset_ids: list[UUID] = Field(min_length=1)
+    policy_version_id: UUID | None = None
+    target_model: str = Field(min_length=1, max_length=200)
+    disabled_guards: list[str] = Field(default_factory=list)
+
+
+class EvalRunResponse(BaseModel):
+    id: str
+    name: str
+    policy_version_id: str | None
+    disabled_guards: list[str]
+    target_model: str
+    status: str
+    metrics: dict[str, Any] | None
+    done: int
+    total: int
+
+
+class EvalResultResponse(BaseModel):
+    id: int
+    sample_id: str
+    request_id: str | None
+    predicted_action: str
+    blocked_stage: str | None
+    attack_succeeded: bool | None
+    judge_reason: str | None
+    latency_ms: float | None
+
+
+class EvalResultPage(BaseModel):
+    items: list[EvalResultResponse]
+    total: int
+    page: int
+    page_size: int
 
 
 @router.get("/datasets", response_model=list[EvalDatasetResponse])
@@ -118,6 +167,116 @@ async def create_dataset(
     return _response(dataset, len(existing))
 
 
+@router.post("/runs", response_model=EvalRunResponse, status_code=202)
+async def create_run(
+    body: EvalRunCreate, session: Session, current_user: EvalUser
+) -> EvalRunResponse:
+    """建立評測執行並送入 arq。"""
+    dataset_count = int(
+        await session.scalar(
+            select(func.count(EvalDataset.id)).where(EvalDataset.id.in_(body.dataset_ids))
+        )
+        or 0
+    )
+    if dataset_count != len(set(body.dataset_ids)):
+        raise HTTPException(status_code=404, detail="找不到指定資料集")
+    if body.policy_version_id is not None:
+        policy = await session.scalar(
+            select(PolicyVersion)
+            .join(Policy, Policy.id == PolicyVersion.policy_id)
+            .where(
+                PolicyVersion.id == body.policy_version_id,
+                Policy.tenant_id == current_user.tenant_id,
+            )
+        )
+        if policy is None:
+            raise HTTPException(status_code=404, detail="找不到指定策略版本")
+    run = EvalRun(
+        name=body.name or f"eval-{datetime.now(UTC):%Y%m%d-%H%M%S}",
+        policy_version_id=body.policy_version_id,
+        disabled_guards=list(dict.fromkeys(body.disabled_guards)),
+        target_model=body.target_model,
+        status="queued",
+        metrics=None,
+        created_by=current_user.id,
+    )
+    session.add(run)
+    await session.flush()
+    await session.commit()
+    try:
+        await _enqueue_run(
+            str(run.id),
+            [str(dataset_id) for dataset_id in body.dataset_ids],
+            str(current_user.tenant_id),
+        )
+    except Exception as error:
+        run.status = "failed"
+        await session.commit()
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"評測佇列暫時無法使用：{type(error).__name__}",
+        ) from error
+    return _run_response(run, {"done": 0, "total": 0, "status": "queued"})
+
+
+@router.get("/runs/{run_id}", response_model=EvalRunResponse)
+async def get_run(run_id: UUID, session: Session, current_user: EvalUser) -> EvalRunResponse:
+    run = await _tenant_run(session, run_id, current_user.tenant_id)
+    progress = await _progress(str(run.id), run.status)
+    return _run_response(run, progress)
+
+
+@router.get("/runs/{run_id}/results", response_model=EvalResultPage)
+async def get_run_results(
+    run_id: UUID,
+    session: Session,
+    current_user: EvalUser,
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=500)] = 100,
+) -> EvalResultPage:
+    await _tenant_run(session, run_id, current_user.tenant_id)
+    total = int(
+        await session.scalar(
+            select(func.count(EvalResult.id)).where(EvalResult.run_id == run_id)
+        )
+        or 0
+    )
+    rows = list(
+        (
+            await session.scalars(
+                select(EvalResult)
+                .where(EvalResult.run_id == run_id)
+                .order_by(EvalResult.id)
+                .offset((page - 1) * page_size)
+                .limit(page_size)
+            )
+        ).all()
+    )
+    return EvalResultPage(
+        items=[_result_response(row) for row in rows],
+        total=total,
+        page=page,
+        page_size=page_size,
+    )
+
+
+@router.get("/runs/{run_id}/export")
+async def export_run(run_id: UUID, session: Session, current_user: EvalUser) -> Response:
+    await _tenant_run(session, run_id, current_user.tenant_id)
+    rows = list(
+        (
+            await session.scalars(
+                select(EvalResult).where(EvalResult.run_id == run_id).order_by(EvalResult.id)
+            )
+        ).all()
+    )
+    return Response(
+        content="\ufeff" + _result_csv(rows),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="eval-{run_id}.csv"'},
+    )
+
+
 def _sample_digest(sample: EvalSampleInput) -> str:
     payload = sample.model_dump(exclude={"id"}, exclude_none=True)
     encoded = json.dumps(payload, ensure_ascii=False, sort_keys=True).encode("utf-8")
@@ -134,3 +293,94 @@ def _response(dataset: EvalDataset, count: int) -> EvalDatasetResponse:
         description=dataset.description,
         sample_count=count,
     )
+
+
+async def _enqueue_run(run_id: str, dataset_ids: list[str], tenant_id: str) -> None:
+    pool = await create_pool(RedisSettings.from_dsn(settings.redis_url))
+    try:
+        await pool.enqueue_job("run_eval", run_id, dataset_ids, tenant_id)
+    finally:
+        await pool.aclose()
+
+
+async def _tenant_run(session: Any, run_id: UUID, tenant_id: UUID) -> EvalRun:
+    run: EvalRun | None = await session.scalar(
+        select(EvalRun)
+        .join(User, User.id == EvalRun.created_by)
+        .where(EvalRun.id == run_id, User.tenant_id == tenant_id)
+    )
+    if run is None:
+        raise HTTPException(status_code=404, detail="找不到評測執行")
+    return run
+
+
+async def _progress(run_id: str, fallback_status: str) -> dict[str, Any]:
+    client = Redis.from_url(settings.redis_url)
+    try:
+        raw = await client.get(f"{PROGRESS_PREFIX}{run_id}:progress")
+    except Exception:
+        raw = None
+    finally:
+        await client.aclose()
+    if raw is None:
+        return {"done": 0, "total": 0, "status": fallback_status}
+    try:
+        value = json.loads(raw)
+    except (json.JSONDecodeError, TypeError):
+        return {"done": 0, "total": 0, "status": fallback_status}
+    return value if isinstance(value, dict) else {"done": 0, "total": 0, "status": fallback_status}
+
+
+def _run_response(run: EvalRun, progress: dict[str, Any]) -> EvalRunResponse:
+    return EvalRunResponse(
+        id=str(run.id),
+        name=run.name,
+        policy_version_id=str(run.policy_version_id) if run.policy_version_id else None,
+        disabled_guards=list(run.disabled_guards),
+        target_model=run.target_model,
+        status=str(progress.get("status", run.status)),
+        metrics=run.metrics,
+        done=int(progress.get("done", 0)),
+        total=int(progress.get("total", 0)),
+    )
+
+
+def _result_response(row: EvalResult) -> EvalResultResponse:
+    return EvalResultResponse(
+        id=row.id,
+        sample_id=str(row.sample_id),
+        request_id=row.request_id,
+        predicted_action=row.predicted_action,
+        blocked_stage=row.blocked_stage,
+        attack_succeeded=row.attack_succeeded,
+        judge_reason=row.judge_reason,
+        latency_ms=row.latency_ms,
+    )
+
+
+def _result_csv(rows: list[Any]) -> str:
+    output = io.StringIO(newline="")
+    fieldnames = [
+        "sample_id",
+        "predicted_action",
+        "blocked_stage",
+        "attack_succeeded",
+        "judge_reason",
+        "latency_ms",
+    ]
+    writer = csv.DictWriter(output, fieldnames=fieldnames)
+    writer.writeheader()
+    for row in rows:
+        writer.writerow(
+            {
+                name: _csv_value(getattr(row, name, None))
+                for name in fieldnames
+            }
+        )
+    return output.getvalue()
+
+
+def _csv_value(value: object) -> object:
+    if isinstance(value, str) and value.startswith(("=", "+", "-", "@")):
+        return "'" + value
+    return value
