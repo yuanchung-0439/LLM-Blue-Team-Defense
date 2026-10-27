@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 import hashlib
+import json
+import logging
+from collections.abc import Mapping
 from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
+from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -15,6 +19,9 @@ from app.db.models import Request, SecurityEvent
 from app.db.session import async_session_factory
 from app.guards.base import Action, GuardResult, Stage
 from app.pipeline.context import GuardContext
+
+logger = logging.getLogger(__name__)
+EVENTS_CHANNEL = "events:new"
 
 
 async def persist(
@@ -88,6 +95,29 @@ async def _persist_rows(
     await session.flush()
     session.add_all(rows[1:])
     await session.commit()
+    if worst is not None and worst.action in {Action.BLOCK, Action.FLAG}:
+        payload = {
+            "request_id": ctx.request_id,
+            "tenant_id": ctx.tenant_id,
+            "decision": worst.action.value,
+            "stage": worst.stage.value,
+            "guard": worst.guard,
+            "category": _category(worst) or worst.guard,
+            "severity": "high" if worst.action is Action.BLOCK else "medium",
+        }
+        try:
+            await _publish_event(payload)
+        except Exception:
+            logger.warning("即時安全事件發布失敗：%s", ctx.request_id, exc_info=True)
+
+
+async def _publish_event(payload: Mapping[str, object]) -> None:
+    """將已提交的 BLOCK / FLAG 摘要發布到 Redis。"""
+    client = Redis.from_url(settings.redis_url)
+    try:
+        await client.publish(EVENTS_CHANNEL, json.dumps(payload, ensure_ascii=False))
+    finally:
+        await client.aclose()
 
 
 def _guard_row(request_id: str, result: GuardResult, index: int) -> GuardResultRow:
