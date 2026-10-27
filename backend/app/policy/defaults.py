@@ -1,0 +1,85 @@
+"""預設策略 off / balanced / strict。
+
+門檻來源：
+- prompt.injection：smoke test 與注入偵測實測（PG2 高分直接擋、DeBERTa 只當可疑訊號交 Judge）。
+- input.injection_rules：規則快篩（v1 正常 0 誤標，balanced 只 FLAG）。
+- dlp.pii：門檻 0.5、健保卡號需上下文。
+完成門檻校準後再更新本檔，並以新的 policy_version 發布。
+
+- **off**：全部停用，作為評測與 Demo 的「無防禦」對照組（E11）。
+- **balanced**：Demo 與日常預設。
+- **strict**：門檻較低、信用卡直接擋、規則快篩高分直接擋；誤擋率較高，供高風險使用者
+  （Runtime 自動升級）或對照實驗使用。
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from app.policy.models import PolicySnapshot
+
+__all__ = ["BALANCED", "DEFAULT_POLICIES", "OFF", "STRICT", "get_default"]
+
+_ALL_GUARDS = (
+    "input.normalize", "input.size", "input.rate_limit", "input.injection_rules",
+    "dlp.pii", "dlp.keyword", "dlp.secrets",
+    "prompt.injection", "prompt.judge", "prompt.canary", "prompt.template",
+    "output.leak", "output.moderation", "output.keyword",
+)
+
+_BALANCED_STAGES: dict[str, dict[str, dict[str, Any]]] = {
+    "input": {
+        "normalize": {"enabled": True},
+        "size": {"enabled": True, "max_characters": 8000, "max_tokens": 4096,
+                 "max_messages": 50},
+        "rate_limit": {"enabled": True, "requests_per_minute": 60},
+        "injection_rules": {"enabled": True, "block_threshold": None},
+    },
+    "dlp": {
+        "pii": {"enabled": True, "action": "sanitize", "threshold": 0.5, "mask_style": "tag",
+                "block_entities": []},
+        "keyword": {"enabled": True, "dictionaries": ["confidential", "profanity"]},
+        "secrets": {"enabled": True, "action": "block"},
+    },
+    "prompt": {
+        "injection": {"enabled": True, "pg_block": 0.8, "pg_flag": 0.5, "deberta_flag": 0.9,
+                      "use_judge": True, "judge_threshold": 0.7, "timeout": 40.0},
+        "judge": {"enabled": True, "mode": "off"},
+        "canary": {"enabled": True},
+        "template": {"enabled": True},
+    },
+    "output": {
+        "leak": {"enabled": True, "threshold": 0.35},
+        "moderation": {"enabled": True, "timeout": 10.0},
+        "keyword": {"enabled": True, "dictionaries": ["confidential"]},
+    },
+}
+
+
+def _strict_stages() -> dict[str, dict[str, dict[str, Any]]]:
+    s = {stage: {k: dict(v) for k, v in items.items()} for stage, items in _BALANCED_STAGES.items()}
+    s["input"]["rate_limit"]["requests_per_minute"] = 20
+    s["input"]["injection_rules"]["block_threshold"] = 0.9
+    s["dlp"]["pii"]["block_entities"] = ["CREDIT_CARD", "TW_NHI_CARD", "TW_MEDICAL_RECORD"]
+    s["prompt"]["injection"].update(pg_block=0.6, pg_flag=0.3, deberta_flag=0.8,
+                                    judge_threshold=0.6)
+    s["output"]["leak"]["threshold"] = 0.25
+    s["output"]["keyword"]["dictionaries"] = ["confidential", "profanity"]
+    return s
+
+
+OFF = PolicySnapshot(name="off", version=1, fail_fast=True, on_error="fail_open",
+                     guards={g: {"enabled": False} for g in _ALL_GUARDS})
+BALANCED = PolicySnapshot.model_validate(
+    {"name": "balanced", "version": 1, "fail_fast": True, "on_error": "fail_closed",
+     "stages": _BALANCED_STAGES})
+STRICT = PolicySnapshot.model_validate(
+    {"name": "strict", "version": 1, "fail_fast": True, "on_error": "fail_closed",
+     "stages": _strict_stages()})
+
+DEFAULT_POLICIES: dict[str, PolicySnapshot] = {"off": OFF, "balanced": BALANCED, "strict": STRICT}
+
+
+def get_default(name: str) -> PolicySnapshot:
+    """回傳預設策略的複本（呼叫端修改不影響模組常數）。"""
+    return DEFAULT_POLICIES[name].model_copy(deep=True)

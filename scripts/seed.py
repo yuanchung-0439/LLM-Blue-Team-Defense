@@ -25,6 +25,7 @@ from app.db.models import (  # noqa: E402
 )
 from app.db.session import async_session_factory  # noqa: E402
 from app.guards.input.injection_rules import DEFAULT_RULES  # noqa: E402
+from app.policy.defaults import get_default  # noqa: E402
 
 TENANT_NAME = "default"
 USERS = (
@@ -49,24 +50,12 @@ def _password_hash(env_name: str) -> str:
 
 
 def _policy_config(name: str) -> dict[str, Any]:
-    """回傳舊版的最小策略快照。"""
-    enabled = name != "off"
-    return {
-        "version": 1,
-        "fail_fast": True,
-        "on_error": "fail_closed",
-        "stages": {
-            "input": {"enabled": enabled},
-            "dlp": {
-                "keyword": {
-                    "enabled": enabled,
-                    "dictionaries": ["confidential", "profanity"],
-                    "action": "block",
-                }
-            },
-            "prompt": {"canary": enabled},
-        },
-    }
+    """回傳預設策略的儲存格式（`app.policy.defaults`）。"""
+    return get_default(name).to_storage()
+
+
+def _without_version(config: dict[str, Any]) -> dict[str, Any]:
+    return {k: v for k, v in config.items() if k != "version"}
 
 
 async def seed() -> None:
@@ -102,16 +91,21 @@ async def seed() -> None:
                 policy = Policy(tenant_id=tenant.id, name=name, description=f"預設 {name} 策略")
                 session.add(policy)
                 await session.flush()
+            # 取最新版本；內容與預設不同（例如舊格式）時新增一版，舊版保留可追溯
             version = await session.scalar(
-                select(PolicyVersion).where(
-                    PolicyVersion.policy_id == policy.id, PolicyVersion.version == 1
-                )
+                select(PolicyVersion)
+                .where(PolicyVersion.policy_id == policy.id)
+                .order_by(PolicyVersion.version.desc())
+                .limit(1)
             )
-            if version is None:
+            config = _policy_config(name)
+            if version is None or _without_version(version.config) != _without_version(config):
+                number = (version.version + 1) if version is not None else 1
+                config["version"] = number
                 version = PolicyVersion(
                     policy_id=policy.id,
-                    version=1,
-                    config=_policy_config(name),
+                    version=number,
+                    config=config,
                     created_by=users["admin"].id,
                 )
                 session.add(version)
