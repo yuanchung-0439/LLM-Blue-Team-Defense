@@ -1,0 +1,58 @@
+import { useEffect } from "react"
+import { Navigate, Route, Routes, useLocation } from "react-router-dom"
+
+import { AppLayout } from "@/layouts/AppLayout"
+import Login from "@/pages/Login"
+import { homeForRole, useAuthStore } from "@/stores/auth"
+
+function ProtectedLayout() {
+  const token = useAuthStore((state) => state.token)
+  const user = useAuthStore((state) => state.user)
+  const status = useAuthStore((state) => state.status)
+  const hydrate = useAuthStore((state) => state.hydrate)
+  const location = useLocation()
+
+  useEffect(() => {
+    if (status === "idle") void hydrate()
+  }, [hydrate, status])
+
+  if (status === "idle" || status === "loading") {
+    return <main className="route-loading" role="status">正在驗證工作階段…</main>
+  }
+  if (!token || !user) {
+    return <Navigate to="/login" replace state={{ from: location.pathname }} />
+  }
+  return <AppLayout />
+}
+
+function Placeholder({ title }: { title: string }) {
+  return <section className="page-placeholder"><p>功能區</p><h1>{title}</h1><span>此頁面尚未實作。</span></section>
+}
+
+function IndexRedirect() {
+  const user = useAuthStore((state) => state.user)
+  return <Navigate to={user ? homeForRole(user.role) : "/login"} replace />
+}
+
+export default function AppRouter() {
+  return (
+    <Routes>
+      <Route path="/login" element={<Login />} />
+      <Route element={<ProtectedLayout />}>
+        <Route index element={<IndexRedirect />} />
+        <Route path="chat" element={<Placeholder title="受保護聊天" />} />
+        <Route path="playground" element={<Placeholder title="攻防演練台" />} />
+        <Route path="dashboard" element={<Placeholder title="監控儀表板" />} />
+        <Route path="events/*" element={<Placeholder title="事件調查" />} />
+        <Route path="review" element={<Placeholder title="待審佇列" />} />
+        <Route path="policies" element={<Placeholder title="策略管理" />} />
+        <Route path="dictionaries" element={<Placeholder title="詞庫管理" />} />
+        <Route path="knowledge" element={<Placeholder title="知識庫" />} />
+        <Route path="eval/*" element={<Placeholder title="評測中心" />} />
+        <Route path="settings" element={<Placeholder title="系統設定" />} />
+        <Route path="api-keys" element={<Placeholder title="API 金鑰" />} />
+      </Route>
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  )
+}
