@@ -6,8 +6,8 @@
      "stages": {"dlp": {"pii": {"enabled": true, "action": "sanitize", ...}, ...}, ...}}
 
 `stages.<stage>.<short>` 對應 Guard 名稱 `<stage>.<short>`（例：`dlp.pii`）。
-載入後轉成以 Guard
-名稱為鍵的 `guards` 對照表，並實作 Pipeline 需要的 `fail_fast` / `on_error` / `enabled()` / `cfg()`。
+載入後轉成以 Guard 名稱為鍵的 `guards` 對照表，並實作 Pipeline 需要的
+`fail_fast` / `on_error` / `enabled()` / `cfg()`。
 
 未列在策略中的 Guard 視為**停用**：策略必須明確列出要啟用的防禦，避免新加入的 Guard 在舊策略下
 悄悄生效或失效時無法從策略看出來。
