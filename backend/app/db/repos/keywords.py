@@ -21,6 +21,7 @@ class KeywordEntry:
     action: str
     is_allowlist: bool
     category: str
+    tenant_id: str | None = None
 
 
 async def load_enabled_keywords(session: AsyncSession | None = None) -> list[KeywordEntry]:
@@ -34,7 +35,7 @@ async def load_enabled_keywords(session: AsyncSession | None = None) -> list[Key
 async def _load(session: AsyncSession) -> list[KeywordEntry]:
     rows = (
         await session.execute(
-            select(Keyword, KeywordDictionary.category)
+            select(Keyword, KeywordDictionary.category, KeywordDictionary.tenant_id)
             .join(KeywordDictionary, Keyword.dictionary_id == KeywordDictionary.id)
             .where(KeywordDictionary.enabled.is_(True))
         )
@@ -47,6 +48,7 @@ async def _load(session: AsyncSession) -> list[KeywordEntry]:
             action=keyword.action,
             is_allowlist=keyword.is_allowlist,
             category=category,
+            tenant_id=str(tenant_id),
         )
-        for keyword, category in rows
+        for keyword, category, tenant_id in rows
     ]

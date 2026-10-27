@@ -7,13 +7,15 @@ import pytest
 from app.db.repos.keywords import KeywordEntry
 from app.guards.base import Action
 from app.guards.dlp.keyword import KeywordGuard, squash
+from app.guards.output.keyword import OutputKeywordGuard
+from app.guards.registry import load_all_guards
 from app.pipeline.context import GuardContext
 
 
-def make_ctx(text: str) -> GuardContext:
+def make_ctx(text: str, tenant_id: str = "tenant-test") -> GuardContext:
     return GuardContext(
         request_id="req-keyword",
-        tenant_id="tenant-test",
+        tenant_id=tenant_id,
         user_id="user-test",
         messages=[{"role": "user", "content": text}],
         original_text=text,
@@ -83,6 +85,43 @@ async def test_allowlist_overlap_suppresses_blocking_term() -> None:
 
     assert result.action is Action.ALLOW
     assert result.findings == []
+
+
+@pytest.mark.asyncio
+async def test_keywords_and_allowlists_are_isolated_by_tenant() -> None:
+    guard = await loaded_guard(
+        KeywordEntry("天狼星計畫", "exact", 4, "block", False, "secret", "tenant-a"),
+        KeywordEntry("天狼星計畫公開版", "exact", 1, "allow", True, "public", "tenant-a"),
+        KeywordEntry("北極光專案", "exact", 4, "block", False, "secret", "tenant-b"),
+    )
+
+    assert (await guard.check(make_ctx("天狼星計畫", "tenant-a"), {})).action is Action.BLOCK
+    assert (await guard.check(make_ctx("天狼星計畫", "tenant-b"), {})).action is Action.ALLOW
+    assert (
+        await guard.check(make_ctx("天狼星計畫公開版", "tenant-a"), {})
+    ).action is Action.ALLOW
+    assert (
+        await guard.check(make_ctx("天狼星計畫公開版", "tenant-b"), {})
+    ).action is Action.ALLOW
+    assert (await guard.check(make_ctx("北極光專案", "tenant-b"), {})).action is Action.BLOCK
+
+
+@pytest.mark.asyncio
+async def test_registry_shares_keyword_guard_with_output_layer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def load_without_database(_guard: KeywordGuard) -> None:
+        return None
+
+    monkeypatch.setattr(KeywordGuard, "load", load_without_database)
+
+    guards = await load_all_guards((KeywordGuard, OutputKeywordGuard))
+
+    dlp_guard = guards[next(stage for stage in guards if stage.value == "dlp")][0]
+    output_guard = guards[next(stage for stage in guards if stage.value == "output")][0]
+    assert isinstance(dlp_guard, KeywordGuard)
+    assert isinstance(output_guard, OutputKeywordGuard)
+    assert output_guard.keyword_guard is dlp_guard
 
 
 def test_squash_returns_original_index_mapping() -> None:

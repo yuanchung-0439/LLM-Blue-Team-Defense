@@ -42,8 +42,8 @@ REDIS_UP = asyncio.run(_redis_up())
 needs_redis = pytest.mark.skipif(not REDIS_UP, reason="需要本機 Redis")
 
 
-def ctx(text_: str) -> GuardContext:
-    return GuardContext(request_id="req_hot", tenant_id="t", user_id="u",
+def ctx(text_: str, tenant_id: str = "t") -> GuardContext:
+    return GuardContext(request_id="req_hot", tenant_id=tenant_id, user_id="u",
                         messages=[], original_text=text_)
 
 
@@ -124,6 +124,11 @@ async def _noop() -> None:
 
 # ---------- E7：機密詞即時生效 ----------
 
+async def _default_tenant_id() -> str:
+    async with async_session_factory() as s:
+        return str(await s.scalar(text("select id from tenants where name = 'default'")))
+
+
 async def _confidential_dictionary_id() -> Any:
     async with async_session_factory() as s:
         return await s.scalar(
@@ -148,7 +153,8 @@ async def test_e7_new_keyword_takes_effect_within_2s() -> None:
     await engine.dispose()  # 丟棄其他測試在已關閉 event loop 建立的連線
     guard = KeywordGuard()
     await guard.load()
-    assert (await guard.check(ctx(f"{DEMO_TERM}進度？"), {})).action is Action.ALLOW
+    tenant = await _default_tenant_id()  # 詞庫依 tenant 隔離
+    assert (await guard.check(ctx(f"{DEMO_TERM}進度？", tenant), {})).action is Action.ALLOW
 
     sub = ReloadSubscriber(guard_reloaders({Stage.DLP: [guard]}))
     sub.start()
@@ -165,7 +171,8 @@ async def test_e7_new_keyword_takes_effect_within_2s() -> None:
         await publish(DICT_CHANNEL)
 
         async def blocked() -> bool:
-            return (await guard.check(ctx(f"{DEMO_TERM}進度？"), {})).action is Action.BLOCK
+            res = await guard.check(ctx(f"{DEMO_TERM}進度？", tenant), {})
+            return res.action is Action.BLOCK
 
         await wait_until(blocked, timeout=2.0)
         print(f"E7 生效時間 {time.perf_counter() - t0:.2f}s")

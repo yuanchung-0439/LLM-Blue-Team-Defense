@@ -10,6 +10,8 @@ from collections.abc import Iterable
 
 import app.guards as guards_package
 from app.guards.base import BaseGuard, Stage
+from app.guards.dlp.keyword import KeywordGuard
+from app.guards.output.keyword import OutputKeywordGuard
 
 __all__ = ["discover_guard_classes", "load_all_guards"]
 
@@ -49,9 +51,17 @@ async def load_all_guards(
     """逐一預載 Guard；單一 Guard 失敗時記錄並略過。"""
     by_stage: dict[Stage, list[BaseGuard]] = {}
     classes = discover_guard_classes() if guard_classes is None else tuple(guard_classes)
+    shared_keyword: KeywordGuard | None = None
     for guard_class in classes:
         try:
-            guard = guard_class()
+            if guard_class is KeywordGuard:
+                shared_keyword = shared_keyword or KeywordGuard()
+                guard: BaseGuard = shared_keyword
+            elif guard_class is OutputKeywordGuard:
+                shared_keyword = shared_keyword or KeywordGuard()
+                guard = OutputKeywordGuard(shared_keyword)
+            else:
+                guard = guard_class()
             await guard.load()
         except Exception:
             logger.exception("Guard 載入失敗，已略過：%s", guard_class.__name__)
