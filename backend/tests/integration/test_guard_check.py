@@ -33,9 +33,10 @@ def fake_guard(name: str, stage: Stage, action: Action) -> BaseGuard:
 
 
 @pytest.fixture
-def client() -> Iterator[TestClient]:
+def client(allow_all_policy_engine: object) -> Iterator[TestClient]:
     app = FastAPI()
     app.include_router(router)
+    app.state.policy_engine = allow_all_policy_engine
     app.state.guards = {
         Stage.INPUT: [fake_guard("input.one", Stage.INPUT, Action.ALLOW)],
         Stage.DLP: [fake_guard("dlp.block", Stage.DLP, Action.BLOCK)],
@@ -73,7 +74,7 @@ def test_disabled_guard_is_not_run(client: TestClient) -> None:
 
     assert response.status_code == 200
     assert response.json()["decision"] == "flag"
-    assert response.json()["policy_version"] is None
+    assert response.json()["policy_version"] == 0  # 回報實際使用的策略版本（測試用引擎為 0）
     assert [item["guard"] for item in response.json()["results"]] == ["prompt.late"]
 
 
@@ -99,6 +100,7 @@ def test_empty_stage_list_runs_nothing(client: TestClient) -> None:
 @pytest.mark.asyncio
 async def test_requested_policy_version_supplies_guard_config() -> None:
     version = SimpleNamespace(
+        id=uuid4(),
         version=7,
         config={
             "on_error": "fail_open",
@@ -118,9 +120,10 @@ async def test_requested_policy_version_supplies_guard_config() -> None:
         ),
         caller,
         FakeSession(),  # type: ignore[arg-type]
+        None,  # type: ignore[arg-type]  # 指定版本時不需要 request
     )
 
     assert policy.version == 7
     assert policy.on_error == "fail_open"
-    assert policy.cfg("dlp.secrets") == {"enabled": True, "action": "flag"}
+    assert policy.cfg("dlp.secrets") == {"action": "flag"}  # cfg() 不含 enabled
     assert not policy.enabled("dlp.keyword")

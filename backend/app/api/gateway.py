@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import ipaddress
 import time
-from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Annotated, Any, Literal
 from uuid import UUID
@@ -31,6 +30,9 @@ from app.guards.base import Action, BaseGuard, GuardResult, Stage
 from app.pipeline.context import GuardContext, build_context
 from app.pipeline.decision import Decision, aggregate
 from app.pipeline.executor import Pipeline
+from app.policy.defaults import get_default
+from app.policy.engine import PolicyEngine
+from app.policy.models import PolicySnapshot
 from app.schemas.openai import ChatRequest, ChatResponse
 from app.services import audit, llm_client
 
@@ -63,25 +65,25 @@ class GuardCheckResponse(BaseModel):
 
 @dataclass(frozen=True)
 class _CheckPolicy:
+    """評測用：在策略快照之外再停用指定 Guard（消融實驗），且不短路以取得每層結果。"""
+
+    snapshot: PolicySnapshot
     disabled: frozenset[str]
-    version: int
-    config: Mapping[str, Any]
     fail_fast: bool = False
-    on_error: Literal["fail_open", "fail_closed"] = "fail_closed"
+
+    @property
+    def version(self) -> int:
+        return self.snapshot.version
+
+    @property
+    def on_error(self) -> Literal["fail_open", "fail_closed"]:
+        return self.snapshot.on_error
 
     def enabled(self, guard_name: str) -> bool:
-        return guard_name not in self.disabled and self.cfg(guard_name).get("enabled", True)
+        return guard_name not in self.disabled and self.snapshot.enabled(guard_name)
 
     def cfg(self, guard_name: str) -> dict[str, Any]:
-        stage, _, short_name = guard_name.partition(".")
-        stages = self.config.get("stages", {})
-        stage_config = stages.get(stage, {}) if isinstance(stages, Mapping) else {}
-        if not isinstance(stage_config, Mapping):
-            return {}
-        guard_config = stage_config.get(short_name)
-        if isinstance(guard_config, Mapping):
-            return dict(guard_config)
-        return dict(stage_config) if "enabled" in stage_config else {}
+        return self.snapshot.cfg(guard_name)
 
 
 @router.post("/guard/check", response_model=GuardCheckResponse)
@@ -90,7 +92,7 @@ async def guard_check(
 ) -> GuardCheckResponse:
     """只執行指定防禦層；供評測與外部整合使用。"""
     started = time.perf_counter()
-    policy = await _check_policy(body, caller, session)
+    policy = await _check_policy(body, caller, session, request)
     ctx = GuardContext(
         request_id="guard-check",
         tenant_id=caller.tenant_id,
@@ -98,7 +100,7 @@ async def guard_check(
         messages=[{"role": "user", "content": body.text}],
         original_text=body.text,
         llm_output=body.text if body.direction == "output" else None,
-        policy=policy,
+        policy=policy.snapshot,
     )
     guards: dict[Stage, list[BaseGuard]] = getattr(request.app.state, "guards", {})
     pipe = Pipeline(guards, policy)
@@ -110,15 +112,22 @@ async def guard_check(
         decision=decision.action,
         results=ctx.results[start:],
         latency_ms=(time.perf_counter() - started) * 1000,
-        policy_version=body.policy_version,
+        policy_version=policy.version,
     )
 
 
+async def active_policy(request: Request, tenant_id: str) -> PolicySnapshot:
+    """取得 tenant 目前啟用的策略；引擎未初始化（測試）時用 balanced 預設。"""
+    engine: PolicyEngine | None = getattr(request.app.state, "policy_engine", None)
+    return await engine.get_active(tenant_id) if engine else get_default("balanced")
+
+
 async def _check_policy(
-    body: GuardCheckRequest, caller: AuthenticatedCaller, session: Session
+    body: GuardCheckRequest, caller: AuthenticatedCaller, session: Session, request: Request
 ) -> _CheckPolicy:
     if body.policy_version is None:
-        return _CheckPolicy(frozenset(body.disabled_guards), 0, {})
+        snapshot = await active_policy(request, caller.tenant_id)
+        return _CheckPolicy(snapshot, frozenset(body.disabled_guards))
     try:
         tenant_id = UUID(caller.tenant_id)
     except ValueError as error:
@@ -135,15 +144,9 @@ async def _check_policy(
     )
     if version is None:
         raise HTTPException(status_code=404, detail="找不到指定策略版本")
-    on_error = version.config.get("on_error", "fail_closed")
-    if on_error not in {"fail_open", "fail_closed"}:
-        on_error = "fail_closed"
-    return _CheckPolicy(
-        frozenset(body.disabled_guards),
-        version.version,
-        version.config,
-        on_error=on_error,
-    )
+    snapshot = PolicySnapshot.model_validate(
+        {**(version.config or {}), "id": version.id, "version": version.version})
+    return _CheckPolicy(snapshot, frozenset(body.disabled_guards))
 
 
 @router.post("/chat/completions", response_model=ChatResponse)
@@ -158,7 +161,8 @@ async def chat_completions(
         raise HTTPException(status_code=400, detail="串流尚未支援，請改用 stream=false")
 
     t0 = time.perf_counter()
-    ctx = await build_context(body, caller)
+    # 請求開頭取得一次策略快照，整個請求固定使用此版本（ADR-7）
+    ctx = await build_context(body, caller, policy=await active_policy(request, caller.tenant_id))
     response.headers["X-Request-ID"] = ctx.request_id
     guards: dict[Stage, list[BaseGuard]] = getattr(request.app.state, "guards", {})
     pipe = Pipeline(guards, ctx.policy)

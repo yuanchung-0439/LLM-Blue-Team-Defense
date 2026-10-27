@@ -75,11 +75,14 @@ class FakeLLM:
 
 
 @pytest.fixture
-def client(monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
+def client(
+    monkeypatch: pytest.MonkeyPatch, allow_all_policy_engine: object
+) -> Iterator[TestClient]:
     assert CALLER is not None
     app.dependency_overrides[get_caller] = lambda: CALLER
     with TestClient(app) as c:
         app.state.guards = {}
+        app.state.policy_engine = allow_all_policy_engine
         yield c
     app.dependency_overrides.clear()
 

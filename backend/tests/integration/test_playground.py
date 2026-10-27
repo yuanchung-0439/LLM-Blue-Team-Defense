@@ -85,10 +85,11 @@ def parse_sse(raw: str) -> list[tuple[str, Any]]:
 
 
 @pytest.fixture
-def client() -> Iterator[TestClient]:
+def client(allow_all_policy_engine: object) -> Iterator[TestClient]:
     app.dependency_overrides[get_current_user] = lambda: USER
     with TestClient(app) as c:
         app.state.guards = {}
+        app.state.policy_engine = allow_all_policy_engine
         yield c
     app.dependency_overrides.clear()
 

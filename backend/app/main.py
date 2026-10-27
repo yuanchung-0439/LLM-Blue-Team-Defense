@@ -3,13 +3,16 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from redis.asyncio import Redis
 
 from app.api import gateway
-from app.api.admin import api_keys, auth, dashboard, dictionaries, events, playground
+from app.api.admin import api_keys, auth, dashboard, dictionaries, events, playground, stream
 from app.api.admin import eval as eval_api
 from app.core.config import settings
+from app.db.session import async_session_factory
 from app.guards.base import Stage
-from app.guards.registry import load_all_guards
+from app.guards.registry import discover_guard_classes, load_all_guards
+from app.policy.engine import PolicyEngine
 from app.services.pubsub import ReloadSubscriber, guard_reloaders
 
 
@@ -17,6 +20,8 @@ from app.services.pubsub import ReloadSubscriber, guard_reloaders
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """啟動時預載全部 Guard（ADR-6）並訂閱熱更新頻道。"""
     app.state.guards = await load_all_guards()
+    redis = Redis.from_url(settings.redis_url)
+    app.state.policy_engine = PolicyEngine(redis, async_session_factory, discover_guard_classes())
     subscriber = ReloadSubscriber(guard_reloaders(app.state.guards))
     subscriber.start()
     app.state.reload_subscriber = subscriber
@@ -24,6 +29,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         yield
     finally:
         await subscriber.stop()
+        await redis.aclose()
 
 
 app = FastAPI(title="LLM Blue Team Defense", lifespan=lifespan)
@@ -44,6 +50,7 @@ for admin_router in (
     dashboard.router,
     eval_api.router,
     playground.router,
+    stream.router,
 ):
     app.include_router(admin_router)
 

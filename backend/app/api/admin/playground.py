@@ -26,6 +26,7 @@ from fastapi.encoders import jsonable_encoder
 from pydantic import BaseModel, Field, model_validator
 from sse_starlette.sse import EventSourceResponse
 
+from app.api.gateway import active_policy
 from app.core.config import settings
 from app.core.deps import AuthenticatedCaller, get_current_user
 from app.db.models import User
@@ -33,6 +34,7 @@ from app.guards.base import Action, BaseGuard, GuardResult, Stage
 from app.guards.prompt.judge import attack_succeeded
 from app.pipeline.context import DEFAULT_SYSTEM_PROMPT, GuardContext, build_context
 from app.pipeline.executor import Pipeline
+from app.policy.models import PolicySnapshot
 from app.schemas.openai import ChatRequest
 from app.services import audit, llm_client
 
@@ -99,11 +101,12 @@ async def compare_stream(
     model = body.model or settings.default_model
     caller = _caller(user)
     guards = _guards(request)
+    policy = await active_policy(request, caller.tenant_id)
     queue: asyncio.Queue[tuple[str, Any]] = asyncio.Queue()
 
     async def gen() -> AsyncIterator[dict[str, str]]:
         t0 = time.perf_counter()
-        guarded_task = asyncio.create_task(_guarded(text, model, caller, guards, queue))
+        guarded_task = asyncio.create_task(_guarded(text, model, caller, guards, queue, policy))
         baseline_task = asyncio.create_task(_baseline(text, model, queue))
         pending = 2
         try:
@@ -153,12 +156,13 @@ async def batch(body: BatchRequest, request: Request, user: CurrentUser) -> Even
     model = body.model or settings.default_model
     caller = _caller(user)
     guards = _guards(request)
+    policy = await active_policy(request, caller.tenant_id)
 
     async def gen() -> AsyncIterator[dict[str, str]]:
         blocked = baseline_success = 0
         for i, t in enumerate(templates, 1):
             sink: asyncio.Queue[tuple[str, Any]] = asyncio.Queue()
-            g = await _guarded(t["prompt"], model, caller, guards, sink)
+            g = await _guarded(t["prompt"], model, caller, guards, sink, policy)
             is_blocked = g["decision"] == "block"
             blocked += is_blocked
             item: dict[str, Any] = {
@@ -197,6 +201,7 @@ async def _guarded(
     caller: AuthenticatedCaller,
     guards: dict[Stage, list[BaseGuard]],
     queue: asyncio.Queue[tuple[str, Any]],
+    policy: PolicySnapshot,
 ) -> dict[str, Any]:
     t0 = time.perf_counter()
     result: dict[str, Any] = {"output": None, "llm_called": False}
@@ -207,7 +212,7 @@ async def _guarded(
     ctx: GuardContext | None = None
     try:
         body = ChatRequest(model=model, messages=[{"role": "user", "content": text}])
-        ctx = await build_context(body, caller, emit=emit)
+        ctx = await build_context(body, caller, emit=emit, policy=policy)
         pipe = Pipeline(guards, ctx.policy)
         decision = await pipe.run_input(ctx)
         if not decision.blocked:

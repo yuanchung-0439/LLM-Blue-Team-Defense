@@ -14,3 +14,25 @@ os.environ.setdefault("JWT_SECRET", "test-only-placeholder-secret-at-least-32-by
 os.environ.setdefault("PII_SALT", "test-only-placeholder-salt")
 # 單元測試 / CI 不下載、不載入 HF 模型（Prompt Guard 2 需授權）；實際模型以 RUN_MODEL_TESTS=1 另測
 os.environ.setdefault("GUARD_MODELS_ENABLED", "false")
+
+
+import pytest  # noqa: E402
+
+
+@pytest.fixture
+def allow_all_policy_engine() -> object:
+    """整合測試用：所有 Guard（含假 Guard）皆啟用的策略引擎替身。
+
+    正式策略未列出的 Guard 視為停用，測試用的 `prompt.fake` 等假 Guard 需靠此替身。
+    """
+    from app.policy.models import PolicySnapshot
+
+    class _AllEnabled(PolicySnapshot):
+        def enabled(self, guard_name: str) -> bool:
+            return True
+
+    class _Engine:
+        async def get_active(self, tenant_id: str) -> PolicySnapshot:
+            return _AllEnabled(name="test-allow-all")
+
+    return _Engine()
