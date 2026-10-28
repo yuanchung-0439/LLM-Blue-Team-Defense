@@ -144,3 +144,39 @@ async def test_latency_under_50ms(guard: PIIGuard) -> None:
         await guard.check(ctx, {})
         times.append((time.perf_counter() - t0) * 1000)
     assert sorted(times)[len(times) // 2] < 50, times
+
+
+async def test_unsupported_entity_is_skipped_not_raised(guard: PIIGuard) -> None:
+    """回歸：策略列了沒有辨識器的實體時不可丟例外（fail_closed 下會擋下所有請求）。"""
+    res = await guard.check(make_ctx("我的身分證是 A123456789"),
+                            {"entities": ["TW_ID_NUMBER", "NOT_A_REAL_ENTITY"]})
+    assert res.action is Action.SANITIZE
+
+
+async def test_person_entity_available(guard: PIIGuard) -> None:
+    res = await guard.check(make_ctx("請幫我查陳大明的掛號"), {"entities": ["PERSON"]})
+    assert res.action in {Action.ALLOW, Action.SANITIZE}  # spaCy zh NER 效果不保證，只要求不出錯
+
+def _luhn_complete(prefix: str, length: int) -> str:
+    """以 0 補長度後算出 Luhn 檢查碼（假卡號）。"""
+    from app.guards.dlp.pii import luhn_valid
+
+    body = prefix + "0" * (length - len(prefix) - 1)
+    return next(body + d for d in "0123456789" if luhn_valid(body + d))
+
+
+@pytest.mark.parametrize(
+    ("prefix", "length"),
+    [("2221", 16), ("2131", 15), ("4111", 19), ("6759", 13), ("3530", 16), ("4111", 16)],
+)
+async def test_modern_card_ranges_detected(guard: PIIGuard, prefix: str, length: int) -> None:
+    """回歸：Mastercard 2 系列、JCB 15 碼、Visa 19 碼、Maestro 等（Presidio 內建版漏掉）。"""
+    card = _luhn_complete(prefix, length)
+    res = await guard.check(make_ctx(f"信用卡 {card} 刷不過"), {})
+    assert [f["entity"] for f in res.findings] == ["CREDIT_CARD"], card
+
+
+async def test_twelve_digit_card_needs_context(guard: PIIGuard) -> None:
+    card = _luhn_complete("6759", 12)
+    assert (await guard.check(make_ctx(f"掛號序號 {card}"), {})).action is Action.ALLOW
+    assert (await guard.check(make_ctx(f"刷卡卡號 {card}"), {})).action is Action.SANITIZE

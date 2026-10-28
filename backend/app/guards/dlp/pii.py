@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import logging
+import re
 from dataclasses import dataclass
 from typing import Any, Literal
 
@@ -22,7 +24,10 @@ from presidio_analyzer import (
     RecognizerResult,
 )
 from presidio_analyzer.nlp_engine import NlpEngineProvider
-from presidio_analyzer.predefined_recognizers import CreditCardRecognizer, IpRecognizer
+from presidio_analyzer.predefined_recognizers import (
+    IpRecognizer,
+    SpacyRecognizer,
+)
 from pydantic import Field
 
 from app.core.config import settings
@@ -41,6 +46,7 @@ __all__ = [
 ]
 
 MaskStyle = Literal["tag", "mask", "hash"]
+logger = logging.getLogger(__name__)
 
 DEFAULT_ENTITIES = (
     "TW_ID_NUMBER", "TW_MOBILE", "TW_PHONE", "TW_UBN", "BANK_ACCOUNT", "TW_ADDRESS",
@@ -68,11 +74,53 @@ def clinic_recognizers() -> list[PatternRecognizer]:
         ),
         PatternRecognizer(
             supported_entity="TW_NHI_CARD", supported_language="zh",
-            # 12 碼純數字太常見：基礎分壓低，必須有上下文詞才會超過門檻
+            # 12 碼純數字太常見：基礎分壓低，必須有上下文詞才會超過門檻。
+            # 不用「卡號」當上下文：信用卡也常寫「卡號」（實測 7 筆誤判）
             patterns=[Pattern("健保卡號 12 碼", r"(?<!\d)\d{12}(?!\d)", 0.2)],
-            context=["健保卡", "健保", "卡號"],
+            context=["健保卡", "健保"],
         ),
     ]
+
+
+def luhn_valid(digits: str) -> bool:
+    total = 0
+    for i, ch in enumerate(reversed(digits)):
+        d = int(ch)
+        if i % 2 == 1:
+            d = d * 2 - 9 if d > 4 else d * 2
+        total += d
+    return total % 10 == 0
+
+
+class LuhnCreditCardRecognizer(PatternRecognizer):
+    """信用卡：12–19 碼（可含空白 / `-`）+ Luhn 檢查碼。
+
+    Presidio 內建 `CreditCardRecognizer` 的卡別前綴過舊，漏掉 Mastercard 2 系列、JCB 15 碼、
+    Maestro 12 碼、Visa 19 碼（實測 recall 73%）。12 碼易與健保卡號 / 訂單編號混淆，
+    基礎分壓低，需上下文詞才達門檻。
+    """
+
+    def __init__(self) -> None:
+        super().__init__(
+            supported_entity="CREDIT_CARD", supported_language="zh",
+            patterns=[
+                Pattern("卡號 13–19 碼", r"(?<![\d-])\d(?:[ -]?\d){12,18}(?![\d-])", 0.6),
+                Pattern("卡號 12 碼", r"(?<![\d-])\d(?:[ -]?\d){11}(?![\d-])", 0.2),
+            ],
+            context=["信用卡", "卡號", "刷卡", "扣款", "credit", "card", "visa", "master"],
+        )
+
+    def analyze(
+        self,
+        text: str,
+        entities: list[str],
+        nlp_artifacts: Any = None,
+        regex_flags: int | None = None,
+    ) -> list[RecognizerResult]:
+        # 不用 validate_result：Presidio 在驗證通過時會把分數直接拉到 1.0，12 碼的低基礎分就失效了。
+        # 改為在這裡以 Luhn 篩掉不合格者，保留 pattern 分數交給上下文加分決定。
+        results = super().analyze(text, entities, nlp_artifacts, regex_flags)
+        return [r for r in results if luhn_valid(re.sub(r"[ -]", "", text[r.start:r.end]))]
 
 
 def _email_recognizer() -> PatternRecognizer:
@@ -93,8 +141,10 @@ def _builtin_zh() -> list[EntityRecognizer]:
     # 內建辨識器預設語言為 en；以 supported_language="zh" 重建才會在中文分析時生效
     return [
         _email_recognizer(),
-        CreditCardRecognizer(supported_language="zh"),
+        LuhnCreditCardRecognizer(),
         IpRecognizer(supported_language="zh"),
+        # PERSON 由 spaCy zh NER 提供；預設不在 entities 內，策略明確開啟時才會用到
+        SpacyRecognizer(supported_language="zh", supported_entities=["PERSON"]),
     ]
 
 
@@ -195,8 +245,15 @@ class PIIGuard(BaseGuard):
 
     def _analyze(self, text: str, conf: PIIConfig) -> list[_Hit]:
         assert self._analyzer is not None
+        # 策略列了沒有辨識器支援的實體時略過（Presidio 會丟例外，fail_closed 下等於全部擋下）
+        supported = set(self._analyzer.get_supported_entities(language="zh"))
+        entities = [e for e in conf.entities if e in supported]
+        if unknown := sorted(set(conf.entities) - supported):
+            logger.warning("dlp.pii 策略包含不支援的實體，已略過：%s", unknown)
+        if not entities:
+            return []
         results: list[RecognizerResult] = self._analyzer.analyze(
-            text=text, language="zh", entities=conf.entities, score_threshold=0.0)
+            text=text, language="zh", entities=entities, score_threshold=0.0)
         hits = []
         for r in results:
             score = boost_score(r.score, text, r.start, r.end, r.entity_type, self._context,
