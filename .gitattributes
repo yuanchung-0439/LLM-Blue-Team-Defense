@@ -1,0 +1,5 @@
+# 一律以 LF 儲存文字檔（Windows / macOS 協作，避免 CRLF 警告與差異雜訊）
+* text=auto eol=lf
+*.png binary
+*.xlsx binary
+*.ipynb text eol=lf
