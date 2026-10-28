@@ -41,7 +41,11 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = [
+    "faker>=37",
+    "ipykernel>=6.29",
     "mypy>=1.14",
+    "nbclient>=0.10",
+    "nbformat>=5.10",
     "openai>=1.60",
     "pytest>=8.3",
     "pytest-asyncio>=0.25",
