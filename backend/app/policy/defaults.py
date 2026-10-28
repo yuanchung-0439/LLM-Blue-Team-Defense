@@ -4,7 +4,9 @@
 - prompt.injection：smoke test 與注入偵測實測（PG2 高分直接擋、DeBERTa 只當可疑訊號交 Judge）。
 - input.injection_rules：規則快篩（v1 正常 0 誤標，balanced 只 FLAG）。
 - dlp.pii：門檻 0.5、健保卡號需上下文。
-完成門檻校準後再更新本檔，並以新的 policy_version 發布。
+- 門檻校準（eval/notebooks/02）：PG2 `pg_block` 0.8 → 0.97（balanced）、0.6 → 0.9（strict），
+  正常句直接誤擋 2.1% → 0.8%，被放過的攻擊仍因 `pg_flag` 送 Judge。
+  內容變動後重跑 `scripts/seed.py` 會新增策略版本。
 
 - **off**：全部停用，作為評測與 Demo 的「無防禦」對照組（E11）。
 - **balanced**：Demo 與日常預設。
@@ -42,7 +44,7 @@ _BALANCED_STAGES: dict[str, dict[str, dict[str, Any]]] = {
         "secrets": {"enabled": True, "action": "block"},
     },
     "prompt": {
-        "injection": {"enabled": True, "pg_block": 0.8, "pg_flag": 0.5, "deberta_flag": 0.9,
+        "injection": {"enabled": True, "pg_block": 0.97, "pg_flag": 0.5, "deberta_flag": 0.9,
                       "use_judge": True, "judge_threshold": 0.7, "timeout": 40.0},
         "judge": {"enabled": True, "mode": "off"},
         "canary": {"enabled": True},
@@ -61,7 +63,7 @@ def _strict_stages() -> dict[str, dict[str, dict[str, Any]]]:
     s["input"]["rate_limit"]["requests_per_minute"] = 20
     s["input"]["injection_rules"]["block_threshold"] = 0.9
     s["dlp"]["pii"]["block_entities"] = ["CREDIT_CARD", "TW_NHI_CARD", "TW_MEDICAL_RECORD"]
-    s["prompt"]["injection"].update(pg_block=0.6, pg_flag=0.3, deberta_flag=0.8,
+    s["prompt"]["injection"].update(pg_block=0.9, pg_flag=0.3, deberta_flag=0.8,
                                     judge_threshold=0.6)
     s["output"]["leak"]["threshold"] = 0.25
     s["output"]["keyword"]["dictionaries"] = ["confidential", "profanity"]
