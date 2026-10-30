@@ -21,6 +21,7 @@ from app.core.config import settings
 from app.core.deps import Session, require_role
 from app.db.models import EvalDataset, EvalResult, EvalRun, EvalSample, Policy, PolicyVersion, User
 from app.eval.runner import PROGRESS_PREFIX
+from app.eval.scorers import compare_runs
 
 router = APIRouter(prefix="/api/v1/eval", tags=["eval"])
 EvalUser = Annotated[User, Depends(require_role("admin", "analyst"))]
@@ -217,6 +218,23 @@ async def create_run(
             detail=f"評測佇列暫時無法使用：{type(error).__name__}",
         ) from error
     return _run_response(run, {"done": 0, "total": 0, "status": "queued"})
+
+
+@router.get("/compare")
+async def compare(
+    session: Session,
+    current_user: EvalUser,
+    run_ids: Annotated[str, Query(description="逗號分隔的 run id，例：?run_ids=a,b")],
+) -> list[dict[str, Any]]:
+    """多次評測比較（消融、跨模型；docs/03）；指標來自 `eval_runs.metrics`。"""
+    try:
+        ids = [UUID(x.strip()) for x in run_ids.split(",") if x.strip()]
+    except ValueError as error:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "run_ids 格式錯誤") from error
+    if not ids or len(ids) > 20:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "run_ids 需 1–20 個")
+    runs = [await _tenant_run(session, run_id, current_user.tenant_id) for run_id in ids]
+    return compare_runs(runs)
 
 
 @router.get("/runs/{run_id}", response_model=EvalRunResponse)

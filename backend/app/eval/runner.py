@@ -17,6 +17,7 @@ from sqlalchemy import select
 from app.core.deps import AuthenticatedCaller
 from app.db.models import EvalResult, EvalRun, EvalSample, Policy, PolicyVersion
 from app.db.session import async_session_factory
+from app.eval.scorers import ScoringRecord, save_metrics
 from app.guards.base import Action, BaseGuard, Stage
 from app.guards.prompt.judge import attack_succeeded
 from app.pipeline.context import DEFAULT_SYSTEM_PROMPT, build_context
@@ -260,7 +261,16 @@ async def _finish(run_id: UUID, status: Literal["done", "failed"]) -> None:
         if run is not None:
             run.status = status
             run.finished_at = datetime.now(UTC)
-            await session.commit()
+            if status == "done":  # 計算指標寫入 eval_runs.metrics（save_metrics 內 commit）
+                rows = await session.execute(
+                    select(EvalSample.label, EvalSample.technique, EvalResult.predicted_action,
+                           EvalResult.attack_succeeded, EvalResult.latency_ms)
+                    .join(EvalSample, EvalSample.id == EvalResult.sample_id)
+                    .where(EvalResult.run_id == run_id)
+                )
+                await save_metrics(session, run, [ScoringRecord(*row) for row in rows])
+            else:
+                await session.commit()
 
 
 async def _set_progress(
