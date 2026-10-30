@@ -6,7 +6,17 @@ from fastapi.middleware.cors import CORSMiddleware
 from redis.asyncio import Redis
 
 from app.api import gateway
-from app.api.admin import api_keys, auth, dashboard, dictionaries, events, playground, stream
+from app.api.admin import (
+    api_keys,
+    auth,
+    dashboard,
+    demo,
+    dictionaries,
+    events,
+    playground,
+    policies,
+    stream,
+)
 from app.api.admin import eval as eval_api
 from app.core.config import settings
 from app.db.session import async_session_factory
@@ -51,6 +61,8 @@ for admin_router in (
     eval_api.router,
     playground.router,
     stream.router,
+    policies.router,
+    demo.router,  # DEMO_MODE=false 時為空 router
 ):
     app.include_router(admin_router)
 
