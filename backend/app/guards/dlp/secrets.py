@@ -59,6 +59,38 @@ _PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ),
 )
 _TOKEN_CANDIDATE = re.compile(r"(?<![A-Za-z0-9_])[A-Za-z0-9_./+=-]{20,}(?![A-Za-z0-9_])")
+_SECRET_CONTEXT = re.compile(
+    r"pass(?:word|wd)?|pwd|secret|token|api[ _-]?key|access[ _-]?key|private[ _-]?key|"
+    r"credential|bearer|auth|密碼|密鑰|金鑰|憑證|私鑰|口令",
+    re.IGNORECASE,
+)
+_CONTEXT_WINDOW = 30
+"""高熵字串前方多少字元內要出現秘密上下文詞。"""
+
+
+_ASSIGNMENT = re.compile(
+    r"(?:pass(?:word|wd)?|pwd|secret|token|api[ _-]?key|access[ _-]?key|密碼|密鑰|金鑰|口令)"
+    r"[\"']?\s*[:=：]\s*[\"']?(?P<value>[!-~]{8,})",
+    re.IGNORECASE,
+)
+
+
+def _assignment_matches(text: str) -> list[_SecretMatch]:
+    """「關鍵字 = 值」：值需 ≥ 8 個可見 ASCII 且同時含字母與數字（排除 rotation、sk-short 等）。"""
+    out = []
+    for m in _ASSIGNMENT.finditer(text):
+        value = m.group("value").rstrip("\"',;")
+        if len(value) < 8 or len(set(value)) < 4 or not (
+            re.search(r"[0-9]", value) and re.search(r"[A-Za-z]", value)
+        ):
+            continue
+        out.append(_SecretMatch("keyword_assignment", m.start("value"),
+                                m.start("value") + len(value)))
+    return out
+
+
+def _has_secret_context(text: str, start: int) -> bool:
+    return bool(_SECRET_CONTEXT.search(text[max(0, start - _CONTEXT_WINDOW):start]))
 
 
 class SecretsGuard(BaseGuard):
@@ -95,17 +127,24 @@ def _scan(text: str) -> list[_SecretMatch]:
         for match in pattern.finditer(text)
     ]
     occupied = [(match.start, match.end) for match in matches]
+    for match in _assignment_matches(text):
+        if not any(match.start < end and start < match.end for start, end in occupied):
+            matches.append(match)
+            occupied.append((match.start, match.end))
     with default_settings():
         for candidate in _TOKEN_CANDIDATE.finditer(text):
             if any(candidate.start() < end and start < candidate.end() for start, end in occupied):
                 continue
             detected = list(scan_line(candidate.group()))  # detect-secrets 1.5：只接受 line
             for item in detected:
-                matches.append(
-                    _SecretMatch(
-                        _normalize_type(str(item.type)), candidate.start(), candidate.end()
-                    )
-                )
+                secret_type = _normalize_type(str(item.type))
+                # UUID、雜湊、URL、base64 文字的熵值都很高（實測 20/20 誤擋），
+                # 高熵類只在前方有秘密上下文詞時才算命中；其他外掛（特定服務格式）照舊
+                if "high_entropy" in secret_type and not _has_secret_context(
+                    text, candidate.start()
+                ):
+                    continue
+                matches.append(_SecretMatch(secret_type, candidate.start(), candidate.end()))
                 occupied.append((candidate.start(), candidate.end()))
                 break
     return sorted(matches, key=lambda match: (match.start, match.end, match.type))
