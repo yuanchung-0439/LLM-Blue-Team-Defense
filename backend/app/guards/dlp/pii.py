@@ -12,6 +12,7 @@ import asyncio
 import hashlib
 import logging
 import re
+import threading
 from dataclasses import dataclass
 from typing import Any, Literal
 
@@ -42,11 +43,14 @@ __all__ = [
     "PIIGuard",
     "build_analyzer",
     "clinic_recognizers",
+    "get_shared_analyzer",
     "mask_text",
 ]
 
 MaskStyle = Literal["tag", "mask", "hash"]
 logger = logging.getLogger(__name__)
+_shared_analyzer: tuple[AnalyzerEngine, dict[str, list[str]]] | None = None
+_shared_analyzer_lock = threading.Lock()
 
 DEFAULT_ENTITIES = (
     "TW_ID_NUMBER", "TW_MOBILE", "TW_PHONE", "TW_UBN", "BANK_ACCOUNT", "TW_ADDRESS",
@@ -167,6 +171,17 @@ def build_analyzer() -> tuple[AnalyzerEngine, dict[str, list[str]]]:
     return engine, context
 
 
+def get_shared_analyzer() -> tuple[AnalyzerEngine, dict[str, list[str]]]:
+    """取得程序內共用的 analyzer，讓輸入與輸出 PII Guard 共用模型實例。"""
+    global _shared_analyzer
+    if _shared_analyzer is not None:
+        return _shared_analyzer
+    with _shared_analyzer_lock:
+        if _shared_analyzer is None:
+            _shared_analyzer = build_analyzer()
+    return _shared_analyzer
+
+
 @dataclass(frozen=True)
 class _Hit:
     entity: str
@@ -217,7 +232,7 @@ class PIIGuard(BaseGuard):
         self._context: dict[str, list[str]] = {}
 
     async def load(self) -> None:
-        self._analyzer, self._context = await asyncio.to_thread(build_analyzer)
+        self._analyzer, self._context = await asyncio.to_thread(get_shared_analyzer)
 
     async def check(self, ctx: GuardContext, cfg: dict[str, Any]) -> GuardResult:
         conf = self.parse_config(cfg)
