@@ -24,6 +24,8 @@ class Settings(BaseSettings):
     guard_device: str = "cpu"
     guard_models_enabled: bool = True
     """false 時需要 HF 模型的 Guard 不載入模型並放行（僅供單元測試 / CI；正式環境不可關閉）。"""
+    zh_injection_model: str = ""
+    """自訓練中文注入分類器的本機目錄（模型不進 Git）；空字串或路徑不存在時退回 DeBERTa。"""
     pii_salt: str = Field(min_length=16)
     demo_mode: bool = False
 

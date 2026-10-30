@@ -30,7 +30,10 @@ def test_off_disables_everything_and_balanced_enables_everything() -> None:
 
 def test_strict_is_stricter_than_balanced() -> None:
     b, s = BALANCED.cfg("prompt.injection"), STRICT.cfg("prompt.injection")
-    assert s["pg_block"] < b["pg_block"] and s["deberta_flag"] < b["deberta_flag"]
+    assert s["pg_block"] < b["pg_block"] and s["pg_flag"] < b["pg_flag"]
+    # balanced 只用 zh 分類器；strict 再加 DeBERTa
+    assert b["deberta_flag"] is None and s["deberta_flag"] is not None
+    assert s["zh_flag"] <= b["zh_flag"]
     assert "CREDIT_CARD" in STRICT.cfg("dlp.pii")["block_entities"]
     assert STRICT.cfg("input.rate_limit")["requests_per_minute"] < BALANCED.cfg(
         "input.rate_limit")["requests_per_minute"]

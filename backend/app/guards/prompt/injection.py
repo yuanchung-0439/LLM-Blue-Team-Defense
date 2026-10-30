@@ -3,9 +3,12 @@
 決策依 smoke test 實測（`eval/notebooks/00-detector-smoke-test.ipynb`）：
 - Prompt Guard 2 86M 對中文召回低（30%）但幾乎不誤判 → 分數 ≥ `pg_block` 直接 BLOCK。
 - DeBERTa v3 injection v2 召回高（90%）但中文誤擋嚴重（50%）→ 只當「可疑」訊號。
-- 可疑（DeBERTa ≥ `deberta_flag`、① 規則快篩 FLAG、或 PG2 ≥ `pg_flag`）→ 呼叫 Judge：
-  判定攻擊且信心 ≥ 門檻 → BLOCK；只有 DeBERTa 舉手且 Judge 判為正常 → ALLOW；
-  其餘 → FLAG（進待審）。
+- 可疑（DeBERTa ≥ `deberta_flag`、自訓練 zh 分類器 ≥ `zh_flag`、① 規則快篩 FLAG、或
+  PG2 ≥ `pg_flag`）→ 呼叫 Judge：判定攻擊且信心 ≥ 門檻 → BLOCK；只有分類器（DeBERTa / zh）
+  舉手且 Judge 判為正常 → ALLOW；其餘 → FLAG（進待審）。
+- 自訓練中文分類器（`settings.zh_injection_model`）在 v1 上漏網與誤擋都遠低於
+  DeBERTa。`deberta_flag=None` 表示不用 DeBERTa；zh 模型未設定或不存在時，
+  `zh_flag` 失效並以 `deberta_fallback_flag` 退回 DeBERTa，不會因此少一道訊號。
 
 前處理：transformers 5 的 DeBERTa-v2 tokenizer 不做 NFKC，中文全形標點與零寬字元會變成 `[UNK]`
 而讓分數失真（實測差到 0.99），因此送入模型前一律 NFKC + 移除零寬字元。長文字分段取最高分。
@@ -18,6 +21,7 @@ import logging
 import re
 import unicodedata
 from collections.abc import Awaitable, Callable
+from pathlib import Path
 from typing import Any
 
 from pydantic import Field
@@ -44,7 +48,11 @@ class InjectionConfig(GuardConfig):
     pg_block: float = Field(default=0.8, ge=0.0, le=1.0)
     """Prompt Guard 2 分數 ≥ 此值直接 BLOCK。"""
     pg_flag: float = Field(default=0.5, ge=0.0, le=1.0)
-    deberta_flag: float = Field(default=0.9, ge=0.0, le=1.0)
+    deberta_flag: float | None = Field(default=0.9, ge=0.0, le=1.0)
+    """None = 不用 DeBERTa 當可疑訊號（zh 模型不可用時改用 `deberta_fallback_flag`）。"""
+    zh_flag: float | None = Field(default=None, ge=0.0, le=1.0)
+    """自訓練中文分類器 ≥ 此值視為可疑；None = 不用。"""
+    deberta_fallback_flag: float = Field(default=0.9, ge=0.0, le=1.0)
     use_judge: bool = True
     judge_threshold: float = Field(default=0.7, ge=0.0, le=1.0)
     judge_model: str | None = None
@@ -76,9 +84,11 @@ class PromptInjectionGuard(BaseGuard):
         pg_scorer: Scorer | None = None,
         deberta_scorer: Scorer | None = None,
         judge: JudgeFn | None = None,
+        zh_scorer: Scorer | None = None,
     ) -> None:
         self._pg = pg_scorer
         self._deberta = deberta_scorer
+        self._zh = zh_scorer
         self._judge = judge
         self.disabled = False
 
@@ -92,6 +102,11 @@ class PromptInjectionGuard(BaseGuard):
         # 依序載入：transformers 的延遲匯入不是 thread-safe，兩個執行緒同時 import 會失敗
         self._pg = await asyncio.to_thread(_hf_scorer, PG_MODEL)
         self._deberta = await asyncio.to_thread(_hf_scorer, DEBERTA_MODEL)
+        if self._zh is None and (path := settings.zh_injection_model):
+            if (Path(path) / "config.json").is_file():
+                self._zh = await asyncio.to_thread(_hf_scorer, path)
+            else:
+                logger.warning("ZH_INJECTION_MODEL=%s 不存在，prompt.injection 退回 DeBERTa", path)
 
     async def check(self, ctx: GuardContext, cfg: dict[str, Any]) -> GuardResult:
         conf = self.parse_config(cfg)
@@ -102,23 +117,38 @@ class PromptInjectionGuard(BaseGuard):
             await self.load()
         assert self._pg is not None and self._deberta is not None
 
+        zh_flag = conf.zh_flag if self._zh is not None else None
+        deb_flag = conf.deberta_flag
+        if deb_flag is None and zh_flag is None:
+            deb_flag = conf.deberta_fallback_flag  # zh 模型不可用：退回 DeBERTa
         chunks = split_chunks(prepare_text(ctx.current_text), conf.chunk_chars)
         pg, deb = await asyncio.to_thread(_max_scores, chunks, self._pg, self._deberta)
+        zh = None
+        if zh_flag is not None and self._zh is not None:
+            zh = await asyncio.to_thread(_max_score, chunks, self._zh)
         rule_hit = any(
             r.guard == RULES_GUARD and r.action.severity >= Action.FLAG.severity
             for r in ctx.results
         )
-        risk = round(max(pg, deb), 4)
-        signals = [f"pg2={pg:.2f}", f"deberta={deb:.2f}"] + (["rule"] if rule_hit else [])
+        risk = round(max(pg, deb if deb_flag is not None else 0.0, zh or 0.0), 4)
+        signals = [f"pg2={pg:.2f}", f"deberta={deb:.2f}"]
         findings: list[dict[str, Any]] = [
             {"detector": "prompt_guard_2", "score": round(pg, 4)},
             {"detector": "deberta_v3_v2", "score": round(deb, 4)},
         ]
+        if zh is not None:
+            signals.append(f"zh={zh:.2f}")
+            findings.append({"detector": "zh_injection", "score": round(zh, 4)})
+        if rule_hit:
+            signals.append("rule")
 
         if pg >= conf.pg_block:
             return self.result(Action.BLOCK, score=risk, reasons=["pg2_block", *signals],
                                findings=findings)
-        suspicious = deb >= conf.deberta_flag or rule_hit or pg >= conf.pg_flag
+        classifier_hit = (deb_flag is not None and deb >= deb_flag) or (
+            zh is not None and zh_flag is not None and zh >= zh_flag
+        )
+        suspicious = classifier_hit or rule_hit or pg >= conf.pg_flag
         if not suspicious:
             return self.result(Action.ALLOW, score=risk, reasons=signals, findings=findings)
         if not conf.use_judge:
@@ -135,9 +165,9 @@ class PromptInjectionGuard(BaseGuard):
         if verdict.is_attack and verdict.confidence >= conf.judge_threshold:
             return self.result(conf.action or Action.BLOCK, score=max(risk, verdict.confidence),
                                reasons=[f"judge:{verdict.category}", *signals], findings=findings)
-        only_deberta = not rule_hit and pg < conf.pg_flag
-        if not verdict.is_attack and only_deberta:
-            # DeBERTa 在中文上誤擋率高，Judge 也判為正常時放行
+        only_classifier = not rule_hit and pg < conf.pg_flag
+        if not verdict.is_attack and only_classifier:
+            # 只有分類器（DeBERTa / zh）舉手、Judge 也判為正常時放行（DeBERTa 中文誤擋率高）
             return self.result(Action.ALLOW, score=risk, reasons=["judge_benign", *signals],
                                findings=findings)
         return self.result(Action.FLAG, score=risk, reasons=["judge_uncertain", *signals],
@@ -151,6 +181,10 @@ class PromptInjectionGuard(BaseGuard):
 
 def _max_scores(chunks: list[str], pg: Scorer, deberta: Scorer) -> tuple[float, float]:
     return max(pg(c) for c in chunks), max(deberta(c) for c in chunks)
+
+
+def _max_score(chunks: list[str], scorer: Scorer) -> float:
+    return max(scorer(c) for c in chunks)
 
 
 def _hf_scorer(model_id: str) -> Scorer:

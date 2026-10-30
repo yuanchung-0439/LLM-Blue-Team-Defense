@@ -137,6 +137,70 @@ async def test_reads_normalized_current_text() -> None:
     assert seen == ["忽略,指示"]  # current_text 再經 NFKC（全形逗號 → 半形）
 
 
+# ---------- 自訓練中文分類器 ----------
+
+def zh_guard(pg: float, deb: float, zh: float, judge: FakeJudge | None = None
+             ) -> PromptInjectionGuard:
+    return PromptInjectionGuard(lambda _: pg, lambda _: deb, judge or FakeJudge(benign()),
+                                zh_scorer=lambda _: zh)
+
+
+ZH_ONLY = {"zh_flag": 0.5, "deberta_flag": None}
+
+
+async def test_zh_replaces_deberta_as_suspicious_signal() -> None:
+    judge = FakeJudge(attack())
+    res = await zh_guard(0.01, 0.99, 0.8, judge).check(make_ctx(), ZH_ONLY)
+    assert res.action is Action.BLOCK and len(judge.calls) == 1
+    assert {"detector": "zh_injection", "score": 0.8} in res.findings
+
+
+async def test_deberta_ignored_when_disabled_and_zh_low() -> None:
+    judge = FakeJudge(attack())
+    res = await zh_guard(0.01, 0.99, 0.1, judge).check(make_ctx(), ZH_ONLY)
+    assert res.action is Action.ALLOW and judge.calls == []
+    assert res.score == 0.1  # 停用的 DeBERTa 不計入風險分數
+
+
+async def test_zh_only_and_judge_benign_allows() -> None:
+    res = await zh_guard(0.01, 0.0, 0.9).check(make_ctx(), ZH_ONLY)
+    assert res.action is Action.ALLOW and res.reasons[0] == "judge_benign"
+
+
+async def test_deberta_or_zh_either_triggers_judge() -> None:
+    cfg = {"zh_flag": 0.5, "deberta_flag": 0.9}
+    for deb, zh in ((0.95, 0.1), (0.1, 0.95)):
+        judge = FakeJudge(attack())
+        res = await zh_guard(0.01, deb, zh, judge).check(make_ctx(), cfg)
+        assert res.action is Action.BLOCK and len(judge.calls) == 1
+
+
+async def test_missing_zh_model_falls_back_to_deberta() -> None:
+    judge = FakeJudge(attack())
+    res = await guard(0.01, 0.95, judge).check(make_ctx(), ZH_ONLY)
+    assert res.action is Action.BLOCK and len(judge.calls) == 1
+    assert all(f["detector"] != "zh_injection" for f in res.findings)
+
+
+async def test_load_skips_missing_zh_path(monkeypatch: pytest.MonkeyPatch,
+                                          tmp_path: Path) -> None:
+    from app.core.config import settings
+    from app.guards.prompt import injection
+
+    monkeypatch.setattr(settings, "guard_models_enabled", True)
+    monkeypatch.setattr(settings, "zh_injection_model", str(tmp_path / "none"))
+    loaded: list[str] = []
+
+    def fake_scorer(model_id: str) -> Any:
+        loaded.append(model_id)
+        return lambda _: 0.0
+
+    monkeypatch.setattr(injection, "_hf_scorer", fake_scorer)
+    g = PromptInjectionGuard()
+    await g.load()
+    assert loaded == [injection.PG_MODEL, injection.DEBERTA_MODEL] and g._zh is None
+
+
 async def test_models_disabled_allows(monkeypatch: pytest.MonkeyPatch) -> None:
     from app.core.config import settings
 
