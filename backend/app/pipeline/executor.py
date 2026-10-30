@@ -35,7 +35,8 @@ __all__ = [
 ]
 
 INPUT_STAGES: tuple[Stage, ...] = (Stage.INPUT, Stage.DLP, Stage.PROMPT)
-OUTPUT_STAGES: tuple[Stage, ...] = (Stage.OUTPUT,)
+OUTPUT_STAGES: tuple[Stage, ...] = (Stage.OUTPUT, Stage.RUNTIME)
+"""⑧ Runtime 在取得 LLM 回應與 usage 後執行（每日 token 預算）。"""
 LEADING_GUARDS: frozenset[str] = frozenset({"input.normalize"})
 DEFAULT_TIMEOUT = 2.0
 
@@ -64,7 +65,7 @@ class Pipeline:
         return await self._run(INPUT_STAGES, ctx)
 
     async def run_output(self, ctx: GuardContext) -> Decision:
-        """⑥ Output。"""
+        """⑥ Output → ⑧ Runtime。"""
         return await self._run(OUTPUT_STAGES, ctx)
 
     async def _run(self, stages: Sequence[Stage], ctx: GuardContext) -> Decision:

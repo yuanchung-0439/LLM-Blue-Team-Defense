@@ -28,7 +28,8 @@ _ALL_GUARDS = (
     "input.normalize", "input.size", "input.rate_limit", "input.injection_rules",
     "dlp.pii", "dlp.keyword", "dlp.secrets",
     "prompt.injection", "prompt.judge", "prompt.canary", "prompt.template",
-    "output.leak", "output.moderation", "output.keyword",
+    "output.leak", "output.moderation", "output.keyword", "output.pii",
+    "runtime.metrics",
 )
 
 _BALANCED_STAGES: dict[str, dict[str, dict[str, Any]]] = {
@@ -57,6 +58,13 @@ _BALANCED_STAGES: dict[str, dict[str, dict[str, Any]]] = {
         "leak": {"enabled": True, "threshold": 0.35},
         "moderation": {"enabled": True, "timeout": 10.0},
         "keyword": {"enabled": True, "dictionaries": ["confidential"]},
+        # 與 dlp.pii 相同辨識器，遮罩模型輸出中的個資
+        "pii": {"enabled": True, "action": "sanitize", "threshold": 0.5, "mask_style": "tag",
+                "block_entities": []},
+    },
+    "runtime": {
+        # 只記錄用量；每日 token 預算預設不限制（strict 才設上限）
+        "metrics": {"enabled": True, "daily_token_budget": None},
     },
 }
 
@@ -70,6 +78,8 @@ def _strict_stages() -> dict[str, dict[str, dict[str, Any]]]:
                                     judge_threshold=0.6)
     s["output"]["leak"]["threshold"] = 0.25
     s["output"]["keyword"]["dictionaries"] = ["confidential", "profanity"]
+    s["output"]["pii"]["block_entities"] = ["CREDIT_CARD", "TW_NHI_CARD", "TW_MEDICAL_RECORD"]
+    s["runtime"]["metrics"]["daily_token_budget"] = 200_000
     return s
 
 

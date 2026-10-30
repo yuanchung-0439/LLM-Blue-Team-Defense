@@ -51,6 +51,12 @@ async def _persist_rows(
 ) -> None:
     worst = _worst_result(ctx.results)
     usage = ctx.usage or {}
+    model_name = model or settings.default_model
+    guard_latency = round(sum(r.latency_ms for r in ctx.results))
+    llm_latency = _integer(usage.get("latency_ms")) or 0
+    total_latency = _integer(usage.get("latency_total_ms"))
+    if total_latency is None:
+        total_latency = guard_latency + llm_latency
     rows: list[Any] = [
         Request(
             id=ctx.request_id,
@@ -59,7 +65,7 @@ async def _persist_rows(
             api_key_id=_uuid_or_none(api_key_id),
             session_id=ctx.session_id,
             source=source,
-            model=model or settings.default_model,
+            model=model_name,
             policy_version_id=_policy_version_id(ctx.policy),
             input_redacted=ctx.current_text,
             input_hash=hashlib.sha256(ctx.original_text.encode("utf-8")).hexdigest(),
@@ -70,10 +76,10 @@ async def _persist_rows(
             risk_score=max((r.score for r in ctx.results if r.score is not None), default=None),
             prompt_tokens=_integer(usage.get("prompt_tokens")),
             completion_tokens=_integer(usage.get("completion_tokens")),
-            cost_usd=_decimal(usage.get("cost_usd")),
-            latency_guard_ms=round(sum(r.latency_ms for r in ctx.results)),
-            latency_llm_ms=_integer(usage.get("latency_ms")),
-            latency_total_ms=_integer(usage.get("latency_total_ms")),
+            cost_usd=_request_cost(model_name, usage),
+            latency_guard_ms=guard_latency,
+            latency_llm_ms=llm_latency,
+            latency_total_ms=total_latency,
             client_ip=client_ip,
         )
     ]
@@ -174,3 +180,10 @@ def _decimal(value: object) -> Decimal | None:
         except ArithmeticError:
             return None
     return None
+
+
+def _request_cost(model: str, usage: Mapping[str, object]) -> Decimal | None:
+    """本地模型成本固定為 0；遠端模型沿用 LiteLLM 提供的成本。"""
+    if model.startswith(("ollama/", "local/")):
+        return Decimal("0")
+    return _decimal(usage.get("cost_usd"))
