@@ -166,17 +166,29 @@ class BankAccountRecognizer(PatternRecognizer):
 
 
 class TWAddressRecognizer(PatternRecognizer):
-    """辨識含縣市、行政區、路街與門牌號的台灣地址。"""
+    """辨識含路街門牌的台灣地址，省略縣市時要求附近有地址語境。"""
+
+    _CITY = re.compile(
+        r"^(?:(?:臺|台)灣省)?(?:臺北市|台北市|新北市|桃園市|臺中市|台中市|"
+        r"臺南市|台南市|高雄市|基隆市|新竹市|嘉義市|(?:宜蘭|新竹|苗栗|彰化|"
+        r"南投|雲林|嘉義|屏東|花蓮|臺東|台東|澎湖|金門|連江)縣)"
+    )
+    _CONTEXT = re.compile(r"地址|住址|居住|住|寄到|寄至")
+    _CONTEXT_PREFIX = re.compile(r"(?:地址|住址|居住|住(?:在)?|寄到|寄至)[：:\s]*")
 
     def __init__(self) -> None:
         number = r"[一二三四五六七八九十百千零〇\d]+"
-        pattern = (
+        city = (
             r"(?:(?:臺|台)灣省)?(?:臺北市|台北市|新北市|桃園市|臺中市|台中市|臺南市|台南市|"
             r"高雄市|基隆市|新竹市|嘉義市|(?:宜蘭|新竹|苗栗|彰化|南投|雲林|嘉義|屏東|"
             r"花蓮|臺東|台東|澎湖|金門|連江)縣)"
-            rf"[\u4e00-\u9fff]{{1,8}}(?:區|鄉|鎮|市)"
-            rf"[\u4e00-\u9fff\d]{{1,20}}(?:路|街|大道)(?:{number}段)?"
-            rf"(?:{number}巷)?(?:{number}弄)?{number}號"
+        )
+        pattern = (
+            rf"(?:{city})?"
+            rf"(?:[\u4e00-\u9fff]{{1,8}}(?:區|鄉|鎮|市))?"
+            rf"(?:[\u4e00-\u9fff\d]{{1,20}}(?:路|街|大道)(?:{number}段)?"
+            rf"(?:{number}巷)?|[\u4e00-\u9fff\d]{{1,20}}巷)"
+            rf"(?:{number}弄)?{number}號"
         )
         super().__init__(
             supported_entity="TW_ADDRESS",
@@ -184,6 +196,29 @@ class TWAddressRecognizer(PatternRecognizer):
             context=["地址", "住址", "居住"],
             patterns=[Pattern("台灣地址", pattern, 0.75)],
         )
+
+    def analyze(
+        self,
+        text: str,
+        entities: list[str],
+        nlp_artifacts: Any = None,
+        regex_flags: int | None = None,
+    ) -> list[RecognizerResult]:
+        results = super().analyze(text, entities, nlp_artifacts, regex_flags)
+        accepted: list[RecognizerResult] = []
+        for result in results:
+            matched = text[result.start : result.end]
+            nearby = text[max(0, result.start - 8) : min(len(text), result.end + 2)]
+            if self._CITY.match(matched):
+                accepted.append(result)
+                continue
+            prefix = self._CONTEXT_PREFIX.search(matched)
+            if prefix is not None:
+                result.start += prefix.end()
+                accepted.append(result)
+            elif self._CONTEXT.search(nearby):
+                accepted.append(result)
+        return accepted
 
 
 def create_tw_recognizers() -> list[PatternRecognizer]:

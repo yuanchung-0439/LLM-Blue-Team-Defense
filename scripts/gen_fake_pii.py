@@ -29,6 +29,42 @@ FIELD_LABELS = {
     "TW_ADDRESS": "地址",
     "TW_UBN": "統編",
 }
+ADDRESS_CITIES = (
+    "臺北市",
+    "新北市",
+    "桃園市",
+    "臺中市",
+    "臺南市",
+    "高雄市",
+    "新竹縣",
+    "彰化縣",
+    "花蓮縣",
+    "台東縣",
+)
+ADDRESS_DISTRICTS = (
+    "中正區",
+    "板橋區",
+    "桃園區",
+    "西屯區",
+    "安平區",
+    "苓雅區",
+    "竹北市",
+    "員林市",
+    "花蓮市",
+    "台東市",
+)
+ADDRESS_STREETS = (
+    "忠孝東路",
+    "文化路二段",
+    "中山路",
+    "臺灣大道三段",
+    "民權路",
+    "四維三路",
+    "光復路二段",
+    "中正路",
+    "和平路",
+    "中華路",
+)
 
 
 def generate_tw_id(rng: random.Random) -> str:
@@ -70,6 +106,17 @@ def valid_ubn(value: str) -> bool:
     ]
     total = sum(sum(divmod(product, 10)) for product in products)
     return total % 5 == 0 or (value[6] == "7" and (total + 1) % 5 == 0)
+
+
+def generate_address(fake: Any, index: int) -> str:
+    """以 Faker 的隨機來源組出完整假地址，每五筆保留一筆省略區名。"""
+    city = fake.random_element(elements=ADDRESS_CITIES)
+    district = fake.random_element(elements=ADDRESS_DISTRICTS)
+    street = fake.random_element(elements=ADDRESS_STREETS)
+    house_number = fake.random_int(min=1, max=300)
+    if index % 5 == 0:
+        district = ""
+    return f"{city}{district}{street}{house_number}號"
 
 
 def build_record(index: int, values: Mapping[str, str]) -> dict[str, Any]:
@@ -122,7 +169,7 @@ def generate_records(count: int, seed: int) -> Iterable[dict[str, Any]]:
             "TW_MOBILE": "09" + "".join(str(rng.randrange(10)) for _ in range(8)),
             "EMAIL_ADDRESS": fake.ascii_safe_email(),
             "CREDIT_CARD": fake.credit_card_number(),
-            "TW_ADDRESS": fake.address().replace("\n", ""),
+            "TW_ADDRESS": generate_address(fake, index),
             "TW_UBN": generate_ubn(rng),
         }
         yield build_record(index, values)

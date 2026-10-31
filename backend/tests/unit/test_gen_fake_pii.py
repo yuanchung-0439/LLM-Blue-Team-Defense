@@ -38,3 +38,26 @@ def test_entity_positions_point_to_generated_values() -> None:
 
     for entity in record["entities"]:
         assert record["prompt"][entity["start"] : entity["end"]] == entity["text"]
+
+
+class _FakeAddressProvider:
+    def __init__(self) -> None:
+        self._values = iter(("臺北市", "中正區", "忠孝東路"))
+
+    def random_element(self, elements: tuple[str, ...]) -> str:
+        del elements
+        return next(self._values)
+
+    def random_int(self, min: int, max: int) -> int:
+        assert (min, max) == (1, 300)
+        return 25
+
+
+def test_generated_addresses_are_complete_with_periodic_district_omission() -> None:
+    module = load_generator()
+
+    complete = module.generate_address(_FakeAddressProvider(), 1)
+    omitted = module.generate_address(_FakeAddressProvider(), 5)
+
+    assert complete == "臺北市中正區忠孝東路25號"
+    assert omitted == "臺北市忠孝東路25號"

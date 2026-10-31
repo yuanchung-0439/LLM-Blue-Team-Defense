@@ -118,7 +118,40 @@ def test_tw_address_accepts_complete_address(value: str) -> None:
     assert _texts(TWAddressRecognizer(), value) == [value]
 
 
-@pytest.mark.parametrize("value", ["臺北市忠孝東路1號", "中正區忠孝東路1號", "臺北市中正區1號"])
+@pytest.mark.parametrize(
+    "value",
+    [
+        "臺北市忠孝東路1號",
+        "新竹縣光復路二段10號",
+        "台東縣中華街3巷5號",
+        "臺北市信義巷5號",
+    ],
+)
+def test_tw_address_accepts_city_without_district(value: str) -> None:
+    assert _texts(TWAddressRecognizer(), value) == [value]
+
+
+@pytest.mark.parametrize(
+    ("text", "value"),
+    [
+        ("地址：中正區忠孝東路1號", "中正區忠孝東路1號"),
+        ("我住在文化路二段10號", "文化路二段10號"),
+        ("我住和平巷12號", "和平巷12號"),
+        ("請寄到四維三路2號", "四維三路2號"),
+    ],
+)
+def test_tw_address_without_city_requires_address_context(text: str, value: str) -> None:
+    assert _texts(TWAddressRecognizer(), text) == [value]
+
+
+@pytest.mark.parametrize(
+    "value", ["中正區忠孝東路1號", "文化路二段10號", "四維三路2號"]
+)
+def test_tw_address_without_city_rejects_missing_context(value: str) -> None:
+    assert _texts(TWAddressRecognizer(), value) == []
+
+
+@pytest.mark.parametrize("value", ["臺北市中正區1號", "臺北市忠孝東路", "臺北市忠孝東路號"])
 def test_tw_address_rejects_incomplete_address(value: str) -> None:
     assert _texts(TWAddressRecognizer(), value) == []
 
