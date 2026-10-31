@@ -14,6 +14,8 @@ os.environ.setdefault("JWT_SECRET", "test-only-placeholder-secret-at-least-32-by
 os.environ.setdefault("PII_SALT", "test-only-placeholder-salt")
 # 單元測試 / CI 不下載、不載入 HF 模型（Prompt Guard 2 需授權）；實際模型以 RUN_MODEL_TESTS=1 另測
 os.environ.setdefault("GUARD_MODELS_ENABLED", "false")
+# 整合測試會連續觸發大量阻擋，關閉風險累積以免把 seed 帳號升級為 strict（test_risk.py 另行開啟）
+os.environ.setdefault("RISK_TRACKING_ENABLED", "false")
 
 
 import pytest  # noqa: E402

@@ -22,6 +22,7 @@ from app.core.config import settings
 from app.db.session import async_session_factory
 from app.guards.base import Stage
 from app.guards.registry import discover_guard_classes, load_all_guards
+from app.guards.runtime.risk import RiskTracker
 from app.policy.engine import PolicyEngine
 from app.services.pubsub import ReloadSubscriber, guard_reloaders
 
@@ -32,6 +33,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.guards = await load_all_guards()
     redis = Redis.from_url(settings.redis_url)
     app.state.policy_engine = PolicyEngine(redis, async_session_factory, discover_guard_classes())
+    app.state.risk_tracker = (
+        RiskTracker(redis, async_session_factory) if settings.risk_tracking_enabled else None
+    )
     subscriber = ReloadSubscriber(guard_reloaders(app.state.guards))
     subscriber.start()
     app.state.reload_subscriber = subscriber

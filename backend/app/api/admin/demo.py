@@ -35,6 +35,7 @@ from app.db.models import (
     Request as RequestRow,
 )
 from app.guards.base import BaseGuard, Stage
+from app.guards.runtime.risk import RiskTracker
 from app.pipeline.context import build_context
 from app.pipeline.executor import Pipeline
 from app.policy.engine import PolicyEngine
@@ -77,6 +78,9 @@ async def reset_demo(
     current_user: AdminUser,
 ) -> dict[str, Any]:
     counts = await _clear_demo_data(session)
+    tracker: RiskTracker | None = getattr(request.app.state, "risk_tracker", None)
+    if tracker is not None:  # DB 的 risk_level 已重設，Redis 的升級標記也要清掉
+        counts["risk_keys"] = await tracker.reset_tenant(str(current_user.tenant_id))
     balanced = await session.scalar(
         select(PolicyVersion)
         .join(Policy, Policy.id == PolicyVersion.policy_id)

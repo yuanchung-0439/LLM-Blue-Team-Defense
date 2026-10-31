@@ -16,6 +16,7 @@ from __future__ import annotations
 import asyncio
 import ipaddress
 import time
+from collections.abc import Coroutine
 from dataclasses import dataclass
 from typing import Annotated, Any, Literal
 from uuid import UUID
@@ -29,6 +30,7 @@ from sqlalchemy.orm import aliased
 from app.core.deps import AuthenticatedCaller, Session, get_caller
 from app.db.models import PolicyVersion, Tenant
 from app.guards.base import Action, BaseGuard, GuardResult, Stage
+from app.guards.runtime.risk import RiskTracker
 from app.pipeline.context import GuardContext, build_context
 from app.pipeline.decision import Decision, aggregate
 from app.pipeline.executor import Pipeline
@@ -119,6 +121,19 @@ async def guard_check(
     )
 
 
+def _risk_tracker(request: Request) -> RiskTracker | None:
+    return getattr(request.app.state, "risk_tracker", None)
+
+
+async def caller_policy(request: Request, caller: AuthenticatedCaller) -> PolicySnapshot:
+    """呼叫者的策略：一般為 tenant 啟用策略；被 Runtime 自動升級的使用者改用 strict。"""
+    tracker = _risk_tracker(request)
+    if tracker is None:
+        return await active_policy(request, caller.tenant_id)
+    return await tracker.policy_for(caller.tenant_id, caller.user_id,
+                                    lambda: active_policy(request, caller.tenant_id))
+
+
 async def active_policy(request: Request, tenant_id: str) -> PolicySnapshot:
     """取得 tenant 目前啟用的策略；引擎未初始化（測試）時用 balanced 預設。"""
     engine: PolicyEngine | None = getattr(request.app.state, "policy_engine", None)
@@ -162,7 +177,7 @@ async def chat_completions(
 ) -> ChatResponse | JSONResponse | StreamingResponse:
     t0 = time.perf_counter()
     # 請求開頭取得一次策略快照，整個請求固定使用此版本（ADR-7）
-    ctx = await build_context(body, caller, policy=await active_policy(request, caller.tenant_id))
+    ctx = await build_context(body, caller, policy=await caller_policy(request, caller))
     response.headers["X-Request-ID"] = ctx.request_id
     guards: dict[Stage, list[BaseGuard]] = getattr(request.app.state, "guards", {})
     pipe = Pipeline(guards, ctx.policy)
@@ -175,6 +190,8 @@ async def chat_completions(
             api_key_id=caller.api_key_id,
             client_ip=_client_ip(request),
         )
+        if (tracker := _risk_tracker(request)) is not None:
+            background.add_task(tracker.record, ctx)
 
     decision = await pipe.run_input(ctx)
     if decision.blocked:
@@ -222,7 +239,7 @@ async def chat_completions(
 
 
 _SSE = "text/event-stream"
-_PENDING_AUDITS: set[asyncio.Task[None]] = set()
+_PENDING_AUDITS: set[asyncio.Task[Any]] = set()
 
 
 async def _stream_body(
@@ -240,10 +257,15 @@ async def _stream_body(
                      "latency_ms": round((time.perf_counter() - t_llm) * 1000)}
         _record_total(ctx, t0)
         # 斷線時 generator 會被取消，另開 task 才不會連稽核一起被取消
-        task = asyncio.create_task(audit.persist(
-            ctx, model=model, api_key_id=api_key_id, client_ip=_client_ip(request)))
-        _PENDING_AUDITS.add(task)
-        task.add_done_callback(_PENDING_AUDITS.discard)
+        jobs: list[Coroutine[Any, Any, Any]] = [
+            audit.persist(ctx, model=model, api_key_id=api_key_id, client_ip=_client_ip(request))
+        ]
+        if (tracker := _risk_tracker(request)) is not None:
+            jobs.append(tracker.record(ctx))
+        for job in jobs:
+            task = asyncio.create_task(job)
+            _PENDING_AUDITS.add(task)
+            task.add_done_callback(_PENDING_AUDITS.discard)
 
 
 def _blocked_response(

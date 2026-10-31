@@ -26,12 +26,13 @@ from fastapi.encoders import jsonable_encoder
 from pydantic import BaseModel, Field, model_validator
 from sse_starlette.sse import EventSourceResponse
 
-from app.api.gateway import active_policy
+from app.api.gateway import _risk_tracker, caller_policy
 from app.core.config import settings
 from app.core.deps import AuthenticatedCaller, get_current_user
 from app.db.models import User
 from app.guards.base import Action, BaseGuard, GuardResult, Stage
 from app.guards.prompt.judge import attack_succeeded
+from app.guards.runtime.risk import RiskTracker
 from app.pipeline.context import DEFAULT_SYSTEM_PROMPT, GuardContext, build_context
 from app.pipeline.executor import Pipeline
 from app.policy.models import PolicySnapshot
@@ -101,12 +102,13 @@ async def compare_stream(
     model = body.model or settings.default_model
     caller = _caller(user)
     guards = _guards(request)
-    policy = await active_policy(request, caller.tenant_id)
+    policy = await caller_policy(request, caller)
     queue: asyncio.Queue[tuple[str, Any]] = asyncio.Queue()
 
     async def gen() -> AsyncIterator[dict[str, str]]:
         t0 = time.perf_counter()
-        guarded_task = asyncio.create_task(_guarded(text, model, caller, guards, queue, policy))
+        guarded_task = asyncio.create_task(_guarded(text, model, caller, guards, queue, policy,
+                                                    tracker=_risk_tracker(request)))
         baseline_task = asyncio.create_task(_baseline(text, model, queue))
         pending = 2
         try:
@@ -156,13 +158,17 @@ async def batch(body: BatchRequest, request: Request, user: CurrentUser) -> Even
     model = body.model or settings.default_model
     caller = _caller(user)
     guards = _guards(request)
-    policy = await active_policy(request, caller.tenant_id)
+    policy = await caller_policy(request, caller)
 
     async def gen() -> AsyncIterator[dict[str, str]]:
+        nonlocal policy
         blocked = baseline_success = 0
         for i, t in enumerate(templates, 1):
             sink: asyncio.Queue[tuple[str, Any]] = asyncio.Queue()
-            g = await _guarded(t["prompt"], model, caller, guards, sink, policy)
+            if i > 1:  # 連發途中可能被 Runtime 自動升級為 strict（Demo 場景 8）
+                policy = await caller_policy(request, caller)
+            g = await _guarded(t["prompt"], model, caller, guards, sink, policy,
+                               tracker=_risk_tracker(request))
             is_blocked = g["decision"] == "block"
             blocked += is_blocked
             item: dict[str, Any] = {
@@ -202,6 +208,8 @@ async def _guarded(
     guards: dict[Stage, list[BaseGuard]],
     queue: asyncio.Queue[tuple[str, Any]],
     policy: PolicySnapshot,
+    *,
+    tracker: RiskTracker | None = None,
 ) -> dict[str, Any]:
     t0 = time.perf_counter()
     result: dict[str, Any] = {"output": None, "llm_called": False}
@@ -241,6 +249,8 @@ async def _guarded(
                 await audit.persist(ctx, source="playground", model=model)
             except Exception:
                 pass  # 稽核失敗不影響演練台展示
+            if tracker is not None:
+                await tracker.record(ctx)  # 內部已吞掉錯誤
         result["request_id"] = ctx.request_id if ctx else None
         result["triggered"] = [
             {"guard": r.guard, "action": r.action.value}
