@@ -67,7 +67,8 @@ async def test_jinja_autoescape_prevents_template_breakout() -> None:
 
     await guard.check(ctx, {})
 
-    assert "49" not in ctx.system_prompt
+    # 不直接檢查 "49"：隨機 canary token 可能剛好含有 49（CI 曾偶發失敗）
+    assert "{{ 7 * 7 }}" in ctx.system_prompt and "資料：49" not in ctx.system_prompt
     assert "<script>" not in ctx.system_prompt
     assert "&lt;script&gt;" in ctx.system_prompt
 
