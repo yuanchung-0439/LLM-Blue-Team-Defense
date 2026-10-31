@@ -103,3 +103,13 @@ def test_dictionary_and_keyword_changes_write_audit_logs(client: TestClient) -> 
         "select action from audit_logs where target_id = :k order by created_at", k=keyword_id)]
     assert actions == ["keyword.create", "keyword.delete"]
     assert audit_count(dict_id) == 1  # dictionary.create
+
+
+def test_active_policy_endpoint_matches_tenant(client: TestClient) -> None:
+    assert ADMIN is not None
+    data = client.get("/api/v1/policies/active").json()
+    (row,) = _query(
+        "select p.name, v.version from tenants t join policy_versions v "
+        "on v.id = t.active_policy_version_id join policies p on p.id = v.policy_id "
+        "where t.id = :t", t=ADMIN[1])
+    assert (data["policy_name"], data["version"]) == (row.name, row.version)

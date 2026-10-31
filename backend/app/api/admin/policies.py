@@ -69,6 +69,30 @@ async def list_policies(session: Session, current_user: ReadUser) -> list[Policy
     return [_policy_response(item) for item in records]
 
 
+class ActivePolicyResponse(BaseModel):
+    policy_id: str | None
+    policy_name: str | None
+    version_id: str | None
+    version: int | None
+
+
+@router.get("/api/v1/policies/active", response_model=ActivePolicyResponse)
+async def active_policy_version(session: Session, current_user: ReadUser) -> ActivePolicyResponse:
+    """目前 tenant 啟用的策略版本（Top Bar 徽章、策略管理頁預設選取）。"""
+    row = (await session.execute(
+        select(Policy, PolicyVersion)
+        .join(PolicyVersion, PolicyVersion.policy_id == Policy.id)
+        .join(Tenant, Tenant.active_policy_version_id == PolicyVersion.id)
+        .where(Tenant.id == current_user.tenant_id)
+    )).first()
+    if row is None:
+        return ActivePolicyResponse(policy_id=None, policy_name=None, version_id=None,
+                                    version=None)
+    policy, version = row
+    return ActivePolicyResponse(policy_id=str(policy.id), policy_name=policy.name,
+                                version_id=str(version.id), version=version.version)
+
+
 @router.post(
     "/api/v1/policies",
     response_model=PolicyResponse,
