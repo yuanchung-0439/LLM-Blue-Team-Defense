@@ -3,6 +3,9 @@ import { Navigate, Route, Routes, useLocation } from "react-router-dom"
 
 import { AppLayout } from "@/layouts/AppLayout"
 import Dictionaries from "@/pages/Dictionaries"
+import { Eval } from "@/pages/Eval"
+import { EvalCompare } from "@/pages/EvalCompare"
+import { EvalRun } from "@/pages/EvalRun"
 import Login from "@/pages/Login"
 import { homeForRole, useAuthStore } from "@/stores/auth"
 
@@ -49,7 +52,9 @@ export default function AppRouter() {
         <Route path="policies" element={<Placeholder title="策略管理" />} />
         <Route path="dictionaries" element={<Dictionaries />} />
         <Route path="knowledge" element={<Placeholder title="知識庫" />} />
-        <Route path="eval/*" element={<Placeholder title="評測中心" />} />
+        <Route path="eval" element={<Eval />} />
+        <Route path="eval/runs/:id" element={<EvalRun />} />
+        <Route path="eval/compare" element={<EvalCompare />} />
         <Route path="settings" element={<Placeholder title="系統設定" />} />
         <Route path="api-keys" element={<Placeholder title="API 金鑰" />} />
       </Route>

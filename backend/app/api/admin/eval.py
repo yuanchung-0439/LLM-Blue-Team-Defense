@@ -220,6 +220,23 @@ async def create_run(
     return _run_response(run, {"done": 0, "total": 0, "status": "queued"})
 
 
+@router.get("/runs", response_model=list[EvalRunResponse])
+async def list_runs(
+    session: Session,
+    current_user: EvalUser,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+) -> list[EvalRunResponse]:
+    """同 tenant 的評測執行（新到舊），供評測中心列表。"""
+    runs = (await session.scalars(
+        select(EvalRun)
+        .join(User, User.id == EvalRun.created_by)
+        .where(User.tenant_id == current_user.tenant_id)
+        .order_by(EvalRun.started_at.desc().nulls_first(), EvalRun.id)
+        .limit(limit)
+    )).all()
+    return [_run_response(run, await _progress(str(run.id), run.status)) for run in runs]
+
+
 @router.get("/compare")
 async def compare(
     session: Session,
