@@ -7,11 +7,13 @@
 - 被擋時回 HTTP 200 + `finish_reason="content_filter"`；限流（`input.rate_limit`）例外，
   回 429 + `Retry-After`，讓呼叫端可依標準方式退避。
 - 每個回應都帶 `X-Request-ID`，可用來查詢事件細節。
-- 串流（`stream=true`）尚未支援，目前回 400。
+- 串流（`stream=true`）：輸入層同上；通過後以 OpenAI chunk 格式回 SSE，輸出逐句檢查
+  （`pipeline/stream_guard.py`），違規即中止並送 `content_filter` 拒答 chunk。
 """
 
 from __future__ import annotations
 
+import asyncio
 import ipaddress
 import time
 from dataclasses import dataclass
@@ -19,7 +21,7 @@ from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import aliased
@@ -30,6 +32,7 @@ from app.guards.base import Action, BaseGuard, GuardResult, Stage
 from app.pipeline.context import GuardContext, build_context
 from app.pipeline.decision import Decision, aggregate
 from app.pipeline.executor import Pipeline
+from app.pipeline.stream_guard import guarded_stream, refusal_stream
 from app.policy.defaults import get_default
 from app.policy.engine import PolicyEngine
 from app.policy.models import PolicySnapshot
@@ -156,10 +159,7 @@ async def chat_completions(
     response: Response,
     background: BackgroundTasks,
     caller: Caller,
-) -> ChatResponse | JSONResponse:
-    if body.stream:
-        raise HTTPException(status_code=400, detail="串流尚未支援，請改用 stream=false")
-
+) -> ChatResponse | JSONResponse | StreamingResponse:
     t0 = time.perf_counter()
     # 請求開頭取得一次策略快照，整個請求固定使用此版本（ADR-7）
     ctx = await build_context(body, caller, policy=await active_policy(request, caller.tenant_id))
@@ -180,11 +180,18 @@ async def chat_completions(
     if decision.blocked:
         _record_total(ctx, t0)
         persist_later()
+        if body.stream and decision.guard != RATE_LIMIT_GUARD:
+            return StreamingResponse(refusal_stream(ctx, body.model), media_type=_SSE,
+                                     headers={"X-Request-ID": ctx.request_id},
+                                     background=background)
         return _blocked_response(ctx, decision, body.model, background)
 
     t_llm = time.perf_counter()
     try:
-        resp = await llm_client.chat(body.model, ctx.final_messages(), **_llm_kwargs(body))
+        kwargs = _llm_kwargs(body)
+        if body.stream:
+            kwargs.update(stream=True, stream_options={"include_usage": True})
+        resp = await llm_client.chat(body.model, ctx.final_messages(), **kwargs)
     except Exception as e:
         # 不用 HTTPException：例外回應不會執行 BackgroundTasks，這筆請求就不會留下稽核紀錄
         _record_total(ctx, t0)
@@ -198,6 +205,11 @@ async def chat_completions(
             headers={"X-Request-ID": ctx.request_id},
             background=background,
         )
+    if body.stream:
+        return StreamingResponse(
+            _stream_body(ctx, resp, request, guards, body.model, t0, t_llm,
+                         caller.api_key_id),
+            media_type=_SSE, headers={"X-Request-ID": ctx.request_id})
     ctx.llm_output = _content(resp)
     ctx.usage = {**_usage(resp), "latency_ms": round((time.perf_counter() - t_llm) * 1000)}
 
@@ -207,6 +219,31 @@ async def chat_completions(
     if out.blocked:
         return _blocked_response(ctx, out, body.model, background)
     return ChatResponse.from_ctx(ctx, model=body.model)
+
+
+_SSE = "text/event-stream"
+_PENDING_AUDITS: set[asyncio.Task[None]] = set()
+
+
+async def _stream_body(
+    ctx: GuardContext, llm_stream: Any, request: Request,
+    guards: dict[Stage, list[BaseGuard]], model: str, t0: float, t_llm: float,
+    api_key_id: str | None,
+) -> Any:
+    """串流回應本體；結束、中止或客戶端斷線時都寫入稽核。"""
+    try:
+        async for line in guarded_stream(ctx, llm_stream, guards=guards, policy=ctx.policy,
+                                         model=model, is_disconnected=request.is_disconnected):
+            yield line
+    finally:
+        ctx.usage = {**(ctx.usage or {}),
+                     "latency_ms": round((time.perf_counter() - t_llm) * 1000)}
+        _record_total(ctx, t0)
+        # 斷線時 generator 會被取消，另開 task 才不會連稽核一起被取消
+        task = asyncio.create_task(audit.persist(
+            ctx, model=model, api_key_id=api_key_id, client_ip=_client_ip(request)))
+        _PENDING_AUDITS.add(task)
+        task.add_done_callback(_PENDING_AUDITS.discard)
 
 
 def _blocked_response(

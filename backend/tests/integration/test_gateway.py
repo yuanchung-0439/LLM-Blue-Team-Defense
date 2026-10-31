@@ -189,10 +189,6 @@ def test_llm_failure_returns_502_and_persists(
     assert r.json()["request_id"] == rid and request_row(rid) is not None
 
 
-def test_stream_not_supported_yet(client: TestClient) -> None:
-    assert post(client, stream=True).status_code == 400
-
-
 def test_requires_auth() -> None:
     with TestClient(app) as c:
         r = post(c)
