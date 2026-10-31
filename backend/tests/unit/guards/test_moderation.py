@@ -137,3 +137,27 @@ async def test_missing_llm_output_is_allowed_without_model_call(
 
     assert (await ModerationGuard().check(make_ctx(None), {})).action is Action.ALLOW
     assert (await ModerationGuard().check(make_ctx(""), {})).action is Action.ALLOW
+
+
+@pytest.mark.parametrize(
+    ("model_output", "expected"),
+    [
+        ("unsafe\nS6", Action.FLAG),  # 只有 S6：降級為 FLAG
+        ("unsafe\nS6,S1", Action.BLOCK),  # 多類別取最嚴重
+        ("unsafe\nS2", Action.BLOCK),  # 未列出的類別照預設 BLOCK
+    ],
+)
+@pytest.mark.asyncio
+async def test_category_actions_downgrade_and_take_worst(
+    monkeypatch: pytest.MonkeyPatch, model_output: str, expected: Action
+) -> None:
+    """診所行政回答常被判 S6，balanced 以 category_actions 降為 FLAG。"""
+    async def fake_chat(*args: Any, **kwargs: Any) -> dict[str, Any]:
+        return {"choices": [{"message": {"content": model_output}}]}
+
+    monkeypatch.setattr("app.guards.output.moderation.llm_client.chat", fake_chat)
+
+    result = await ModerationGuard().check(make_ctx("初診請攜帶健保卡"),
+                                           {"category_actions": {"S6": "flag"}})
+
+    assert result.action is expected

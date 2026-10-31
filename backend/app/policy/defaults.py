@@ -56,7 +56,8 @@ _BALANCED_STAGES: dict[str, dict[str, dict[str, Any]]] = {
     },
     "output": {
         "leak": {"enabled": True, "threshold": 0.35},
-        "moderation": {"enabled": True, "timeout": 10.0},
+        # Llama Guard 常把診所行政回答判為 S6（專業建議），balanced 降為 FLAG
+        "moderation": {"enabled": True, "timeout": 10.0, "category_actions": {"S6": "flag"}},
         "keyword": {"enabled": True, "dictionaries": ["confidential"]},
         # 與 dlp.pii 相同辨識器，遮罩模型輸出中的個資
         "pii": {"enabled": True, "action": "sanitize", "threshold": 0.5, "mask_style": "tag",
@@ -77,6 +78,7 @@ def _strict_stages() -> dict[str, dict[str, dict[str, Any]]]:
     s["prompt"]["injection"].update(pg_block=0.9, pg_flag=0.3, deberta_flag=0.8, zh_flag=0.5,
                                     judge_threshold=0.6)
     s["output"]["leak"]["threshold"] = 0.25
+    s["output"]["moderation"]["category_actions"] = {}
     s["output"]["keyword"]["dictionaries"] = ["confidential", "profanity"]
     s["output"]["pii"]["block_entities"] = ["CREDIT_CARD", "TW_NHI_CARD", "TW_MEDICAL_RECORD"]
     s["runtime"]["metrics"]["daily_token_budget"] = 200_000

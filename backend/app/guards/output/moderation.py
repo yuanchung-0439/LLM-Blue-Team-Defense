@@ -25,6 +25,9 @@ class ModerationConfig(GuardConfig):
     model: str = "ollama/llama-guard3:1b"
     max_retries: int = Field(default=0, ge=0)
     timeout: float = Field(default=10.0, gt=0)
+    category_actions: dict[str, Action] = Field(default_factory=dict)
+    """類別 → 動作（例：`{"S6": "flag"}`）；未列出的類別照 `action`（預設 BLOCK）。
+    診所行政回答常被判為 S6（專業建議），balanced 降為 FLAG 進待審。"""
 
 
 class ModerationGuard(BaseGuard):
@@ -64,8 +67,10 @@ class ModerationGuard(BaseGuard):
         verdict, categories = parse_llama_guard_response(_extract_content(response))
         if verdict == "safe":
             return self.result(Action.ALLOW)
+        default = config.action or Action.BLOCK
+        action = Action.worst(*(config.category_actions.get(c, default) for c in categories))
         return self.result(
-            Action.BLOCK,
+            action,
             reasons=[f"unsafe:{','.join(categories)}"],
             findings=[
                 {"type": "content_safety", "category": category}
