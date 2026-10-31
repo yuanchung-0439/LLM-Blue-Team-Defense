@@ -101,3 +101,52 @@
 .redaction-tag--tw_id_number, .redaction-tag--credit_card { border-color: #d89aaf; background: #4a2334; }
 .redaction-tag--tw_mobile, .redaction-tag--tw_phone { border-color: #79c7b0; background: #153f3a; }
 .redaction-tag:focus-visible { outline: 2px solid var(--bt-focus); outline-offset: 2px; }
+
+/* PipelineTimeline */
+.pipeline-timeline { display: grid; gap: .45rem; margin: 0; padding: 0; list-style: none; }
+.pipeline-stage {
+  border: 1px solid var(--bt-border);
+  border-left-width: 4px;
+  border-radius: .5rem;
+  background: var(--bt-surface);
+  transition: border-color .25s ease, background-color .25s ease;
+}
+.pipeline-stage--waiting { color: var(--bt-muted); opacity: .7; }
+.pipeline-stage--running { border-left-color: var(--bt-primary); }
+.pipeline-stage--skipped { color: var(--bt-muted); opacity: .6; }
+.pipeline-stage--skipped .pipeline-stage__name,
+.pipeline-stage--skipped .pipeline-stage__meta { text-decoration: line-through; }
+.pipeline-stage--done:has(.decision-badge--allow) { border-left-color: var(--decision-allow); }
+.pipeline-stage--done:has(.decision-badge--sanitize) { border-left-color: var(--decision-sanitize); }
+.pipeline-stage--done:has(.decision-badge--flag) { border-left-color: var(--decision-flag); }
+.pipeline-stage--blocked {
+  border-color: var(--decision-block);
+  background: color-mix(in srgb, var(--decision-block) 10%, var(--bt-surface));
+  box-shadow: 0 0 0 1px var(--decision-block);
+}
+.pipeline-stage__row, .pipeline-guard__row {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  width: 100%;
+  padding: .6rem .8rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.pipeline-stage__row:disabled { cursor: default; }
+.pipeline-stage__row svg, .pipeline-guard__row svg { width: 1rem; height: 1rem; flex: none; }
+.pipeline-stage__name { font-weight: 700; }
+.pipeline-stage__meta, .pipeline-guard__latency { margin-left: auto; color: var(--bt-muted); font-size: .8rem; }
+.pipeline-stage__spin { animation: pipeline-spin 1s linear infinite; color: var(--bt-primary); }
+.pipeline-stage__guards { display: grid; gap: .35rem; margin: 0; padding: 0 .8rem .7rem 2.2rem; list-style: none; }
+.pipeline-guard__row { padding: .4rem .55rem; border-radius: .35rem; background: #0d2033; }
+.pipeline-guard__name { font-family: ui-monospace, monospace; font-size: .85rem; }
+@keyframes pipeline-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .pipeline-stage__spin { animation: none; }
+  .pipeline-stage { transition: none; }
+}
