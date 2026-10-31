@@ -2,6 +2,7 @@ import { useEffect } from "react"
 import { Navigate, Route, Routes, useLocation } from "react-router-dom"
 
 import { AppLayout } from "@/layouts/AppLayout"
+import Dictionaries from "@/pages/Dictionaries"
 import Login from "@/pages/Login"
 import { homeForRole, useAuthStore } from "@/stores/auth"
 
@@ -46,7 +47,7 @@ export default function AppRouter() {
         <Route path="events/*" element={<Placeholder title="事件調查" />} />
         <Route path="review" element={<Placeholder title="待審佇列" />} />
         <Route path="policies" element={<Placeholder title="策略管理" />} />
-        <Route path="dictionaries" element={<Placeholder title="詞庫管理" />} />
+        <Route path="dictionaries" element={<Dictionaries />} />
         <Route path="knowledge" element={<Placeholder title="知識庫" />} />
         <Route path="eval/*" element={<Placeholder title="評測中心" />} />
         <Route path="settings" element={<Placeholder title="系統設定" />} />
