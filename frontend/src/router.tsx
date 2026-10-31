@@ -7,6 +7,7 @@ import { Eval } from "@/pages/Eval"
 import { EvalCompare } from "@/pages/EvalCompare"
 import { EvalRun } from "@/pages/EvalRun"
 import Login from "@/pages/Login"
+import Policies from "@/pages/Policies"
 import { homeForRole, useAuthStore } from "@/stores/auth"
 
 function ProtectedLayout() {
@@ -49,7 +50,7 @@ export default function AppRouter() {
         <Route path="dashboard" element={<Placeholder title="監控儀表板" />} />
         <Route path="events/*" element={<Placeholder title="事件調查" />} />
         <Route path="review" element={<Placeholder title="待審佇列" />} />
-        <Route path="policies" element={<Placeholder title="策略管理" />} />
+        <Route path="policies" element={<Policies />} />
         <Route path="dictionaries" element={<Dictionaries />} />
         <Route path="knowledge" element={<Placeholder title="知識庫" />} />
         <Route path="eval" element={<Eval />} />

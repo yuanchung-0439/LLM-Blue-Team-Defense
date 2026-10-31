@@ -18,6 +18,7 @@ import type { LucideIcon } from "lucide-react"
 import { NavLink, Outlet, useNavigate } from "react-router-dom"
 
 import type { Role } from "@/api/types"
+import { useActivePolicy } from "@/components/policy/api"
 import { useAuthStore } from "@/stores/auth"
 import "@/styles/theme.css"
 import "@/styles/layout.css"
@@ -68,12 +69,17 @@ export function AppLayout() {
   const user = useAuthStore((state) => state.user)
   const logout = useAuthStore((state) => state.logout)
   const navigate = useNavigate()
+  const active = useActivePolicy(Boolean(user))
   if (!user) return null
 
   const signOut = () => {
     logout()
     navigate("/login", { replace: true })
   }
+
+  const policyLabel = active.data?.policy_name
+    ? `${active.data.policy_name} v${active.data.version}`
+    : "—"
 
   return (
     <div className="workspace-shell">
@@ -83,7 +89,7 @@ export function AppLayout() {
           <span>LLM Blue Team</span>
         </NavLink>
         <div className="top-bar-context" aria-label="目前執行環境">
-          <span className="policy-chip">策略：balanced v7</span>
+          <span className="policy-chip">策略：{policyLabel}</span>
           <span className="model-chip">模型：llama3.1:8b <ChevronDown size={14} aria-hidden="true" /></span>
           <span className="live-chip"><span aria-hidden="true">●</span> Live</span>
         </div>
