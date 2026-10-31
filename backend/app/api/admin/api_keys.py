@@ -14,6 +14,7 @@ from sqlalchemy import select
 from app.core.deps import Session, require_role
 from app.core.security import hash_api_key
 from app.db.models import ApiKey, User
+from app.services.audit_log import write_audit_log
 
 __all__ = ["router"]
 
@@ -82,6 +83,12 @@ async def create_api_key(
         rate_limit_rpm=record.rate_limit_rpm,
         daily_token_budget=record.daily_token_budget,
     )
+    # 稽核快照不含明文金鑰與雜湊
+    await write_audit_log(session, actor_id=current_user.id, action="api_key.create",
+                          target_type="api_key", target_id=record.id, before=None,
+                          after={"prefix": prefix, "user_id": record.user_id,
+                                 "rate_limit_rpm": record.rate_limit_rpm,
+                                 "daily_token_budget": record.daily_token_budget})
     await session.commit()
     return response
 
@@ -121,5 +128,10 @@ async def revoke_api_key(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="找不到 API Key")
     if record.revoked_at is None:
         record.revoked_at = datetime.now(UTC)
+        await write_audit_log(session, actor_id=current_user.id, action="api_key.revoke",
+                              target_type="api_key", target_id=record.id,
+                              before={"prefix": record.key_prefix, "revoked_at": None},
+                              after={"prefix": record.key_prefix,
+                                     "revoked_at": record.revoked_at})
         await session.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)

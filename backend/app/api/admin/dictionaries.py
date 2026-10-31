@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import csv
 import io
-from typing import Annotated, Literal
+from dataclasses import dataclass
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Response, status
@@ -16,6 +17,7 @@ from app.db.models import Keyword, KeywordDictionary, User
 from app.db.repos.keywords import KeywordEntry
 from app.guards.dlp.keyword import KeywordGuard, squash
 from app.pipeline.context import GuardContext
+from app.services.audit_log import write_audit_log
 from app.services.pubsub import DICT_CHANNEL, publish
 
 __all__ = ["router"]
@@ -106,6 +108,9 @@ async def create_dictionary(
     item = KeywordDictionary(tenant_id=current_user.tenant_id, **body.model_dump())
     session.add(item)
     await session.flush()
+    await write_audit_log(session, actor_id=current_user.id, action="dictionary.create",
+                          target_type="keyword_dictionary", target_id=item.id, before=None,
+                          after=_dict_snap(item))
     await session.commit()
     await publish(DICT_CHANNEL)
     return _dictionary_response(item, 0)
@@ -119,9 +124,13 @@ async def update_dictionary(
     updates = body.model_dump(exclude_unset=True)
     if any(value is None for value in updates.values()):
         raise HTTPException(status_code=422, detail="詞庫欄位不可設為 null")
+    before = _dict_snap(item)
     for key, value in updates.items():
         setattr(item, key, value)
     item.version += 1
+    await write_audit_log(session, actor_id=current_user.id, action="dictionary.update",
+                          target_type="keyword_dictionary", target_id=item.id, before=before,
+                          after=_dict_snap(item))
     await session.commit()
     await publish(DICT_CHANNEL)
     count = await session.scalar(
@@ -135,6 +144,9 @@ async def delete_dictionary(
     dictionary_id: UUID, session: Session, current_user: AdminUser
 ) -> Response:
     item = await _dictionary(session, dictionary_id, current_user.tenant_id)
+    await write_audit_log(session, actor_id=current_user.id, action="dictionary.delete",
+                          target_type="keyword_dictionary", target_id=item.id,
+                          before=_dict_snap(item), after=None)
     await session.delete(item)
     await session.commit()
     await publish(DICT_CHANNEL)
@@ -172,7 +184,9 @@ async def create_keyword(
     await _validate_keyword_inputs([body], dictionary.category)
     item = Keyword(dictionary_id=dictionary.id, **body.model_dump())
     session.add(item)
-    await _changed(session, dictionary)
+    await session.flush()
+    await _changed(session, dictionary, _Audit(current_user.id, "keyword.create", item.id,
+                                               None, _kw_snap(item)))
     return _keyword_response(item)
 
 
@@ -205,9 +219,11 @@ async def update_keyword(
         }
     )
     await _validate_keyword_inputs([projected], dictionary.category)
+    before = _kw_snap(item)
     for key, value in updates.items():
         setattr(item, key, value)
-    await _changed(session, dictionary)
+    await _changed(session, dictionary, _Audit(current_user.id, "keyword.update", item.id,
+                                               before, _kw_snap(item)))
     return _keyword_response(item)
 
 
@@ -224,8 +240,10 @@ async def delete_keyword(
     )
     if item is None:
         raise HTTPException(status_code=404, detail="找不到詞條")
+    before = _kw_snap(item)
     await session.delete(item)
-    await _changed(session, dictionary)
+    await _changed(session, dictionary, _Audit(current_user.id, "keyword.delete", item.id,
+                                               before, None))
     return Response(status_code=204)
 
 
@@ -244,7 +262,11 @@ async def import_keywords(
     await _validate_keyword_inputs(inputs, dictionary.category)
     records = [Keyword(dictionary_id=dictionary.id, **item.model_dump()) for item in inputs]
     session.add_all(records)
-    await _changed(session, dictionary)
+    await session.flush()
+    await _changed(session, dictionary, _Audit(
+        current_user.id, "keyword.import", dictionary.id, None,
+        {"count": len(records), "keywords": [_kw_snap(r) for r in records]},
+        target_type="keyword_dictionary"))
     return [_keyword_response(item) for item in records]
 
 
@@ -343,9 +365,35 @@ async def _dictionary(
     return item
 
 
-async def _changed(session: Session, dictionary: KeywordDictionary) -> None:
+@dataclass(frozen=True)
+class _Audit:
+    """與詞庫變更同一交易寫入 audit_logs 的內容。"""
+
+    actor_id: UUID
+    action: str
+    target_id: object
+    before: dict[str, Any] | None
+    after: dict[str, Any] | None
+    target_type: str = "keyword"
+
+
+def _dict_snap(item: KeywordDictionary) -> dict[str, Any]:
+    return {"id": item.id, "name": item.name, "category": item.category,
+            "version": item.version}
+
+
+def _kw_snap(item: Keyword) -> dict[str, Any]:
+    return {"id": item.id, "term": item.term, "match_type": item.match_type,
+            "severity": item.severity, "action": item.action,
+            "is_allowlist": item.is_allowlist, "note": item.note}
+
+
+async def _changed(session: Session, dictionary: KeywordDictionary, audit: _Audit) -> None:
     dictionary.version += 1
     await session.flush()
+    await write_audit_log(session, actor_id=audit.actor_id, action=audit.action,
+                          target_type=audit.target_type, target_id=audit.target_id,
+                          before=audit.before, after=audit.after)
     await session.commit()
     await publish(DICT_CHANNEL)
 

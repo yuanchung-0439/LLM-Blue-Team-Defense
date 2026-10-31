@@ -11,6 +11,7 @@ from fastapi import HTTPException
 
 from app.api.admin.api_keys import ApiKeyCreate, create_api_key, list_api_keys, revoke_api_key
 from app.core.deps import get_caller
+from app.db.models import AuditLog
 
 
 class FakeSession:
@@ -88,13 +89,16 @@ async def test_list_exposes_prefix_but_never_hash() -> None:
 @pytest.mark.asyncio
 async def test_revoke_sets_timestamp_and_revoked_key_is_unauthorized() -> None:
     user = admin()
-    record = SimpleNamespace(id=uuid4(), tenant_id=user.tenant_id, revoked_at=None)
+    record = SimpleNamespace(id=uuid4(), tenant_id=user.tenant_id, revoked_at=None,
+                             key_prefix="sk-bt-fake00")
     session = FakeSession(scalar=record, respect_revocation=True)
 
     await revoke_api_key(record.id, session, user)  # type: ignore[arg-type]
 
     assert record.revoked_at is not None
     assert session.commits == 1
+    (log,) = [a for a in session.added if isinstance(a, AuditLog)]
+    assert log.action == "api_key.revoke" and "key_hash" not in (log.after or {})
     with pytest.raises(HTTPException) as error:
         await get_caller(token="sk-bt-revoked-fake-key", session=session)  # type: ignore[arg-type]
     assert error.value.status_code == 401

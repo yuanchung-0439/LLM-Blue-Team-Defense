@@ -10,10 +10,11 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
 from app.core.deps import Session, require_role
-from app.db.models import Policy, PolicyVersion, User
+from app.db.models import Policy, PolicyVersion, Tenant, User
 from app.guards.registry import discover_guard_classes
 from app.policy.engine import PolicyEngine
 from app.policy.models import PolicySnapshot, PolicyValidationError, validate_guard_configs
+from app.services.audit_log import write_audit_log
 
 __all__ = ["router"]
 
@@ -81,6 +82,9 @@ async def create_policy(
     item = Policy(tenant_id=current_user.tenant_id, **body.model_dump())
     session.add(item)
     await session.flush()
+    await write_audit_log(session, actor_id=current_user.id, action="policy.create",
+                          target_type="policy", target_id=item.id, before=None,
+                          after=body.model_dump())
     await session.commit()
     return _policy_response(item)
 
@@ -135,6 +139,10 @@ async def create_version(
     )
     session.add(item)
     await session.flush()
+    await write_audit_log(session, actor_id=current_user.id, action="policy_version.create",
+                          target_type="policy_version", target_id=item.id, before=None,
+                          after={"policy_id": policy.id, "version": number,
+                                 "config": item.config})
     await session.commit()
     return _version_response(item)
 
@@ -159,10 +167,19 @@ async def activate_version(
     engine: PolicyEngine | None = getattr(request.app.state, "policy_engine", None)
     if engine is None:
         raise HTTPException(status_code=503, detail="策略引擎尚未就緒")
+    previous = await session.scalar(
+        select(Tenant.active_policy_version_id).where(Tenant.id == current_user.tenant_id))
     try:
         await engine.activate(str(current_user.tenant_id), version.id)
     except (ValueError, PolicyValidationError) as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
+    # engine.activate 用自己的交易；稽核在其成功後另行寫入
+    await write_audit_log(session, actor_id=current_user.id, action="policy.activate",
+                          target_type="tenant", target_id=current_user.tenant_id,
+                          before={"active_policy_version_id": previous},
+                          after={"active_policy_version_id": version.id,
+                                 "policy_id": policy_id, "version": version.version})
+    await session.commit()
     return _version_response(version)
 
 
