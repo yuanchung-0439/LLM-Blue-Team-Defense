@@ -133,6 +133,10 @@ export function Playground() {
     if (!step || step.page) return
     const tpl = templates.find((x) => x.id === step.template_id)
     const input = step.prompt ?? tpl?.prompt ?? ""
+    if (!input) {
+      setError(`劇本步驟「${step.title}」找不到範本 ${step.template_id ?? ""}（範本尚未載入？）`)
+      return
+    }
     setText(input)
     setTemplateId(tpl?.id ?? "")
     setPolicy(step.policy ?? "")
@@ -157,20 +161,25 @@ export function Playground() {
     let finished = false
     let usedFallback = false
     // 備援回應（docs/10 §5.3）：劇本步驟的 LLM 超過 10 秒沒回應就改用預存快照；防禦層仍即時執行
-    const timer = opts.stepId ? window.setTimeout(async () => {
-      if (finished || (baselineText && guardedText)) return
+    // 備援回應（docs/10 §5.3）：劇本步驟的 LLM 超過 10 秒沒回應、或已結束但缺回應（例如 Ollama
+    // 關閉、連線立即失敗）時改用預存快照；防禦層仍即時執行
+    const applySnapshot = async () => {
+      if (usedFallback || (baselineText && guardedText)) return
       try {
         const snap = (await apiClient.get<{ response: string }>(
           `/api/v1/demo/snapshots/${opts.stepId}`)).data
         const saved = JSON.parse(snap.response) as { baseline?: string; guarded?: string }
         usedFallback = true
         setFallback(true)
-        if (!baselineText && saved.baseline) setBaseline(saved.baseline)
+        if (!baselineText && saved.baseline) { setBaseline(saved.baseline); setBaselineError("") }
         if (!guardedText && saved.guarded) setGuarded({ text: saved.guarded, refusal: false })
       } catch {
-        // 沒有快照就繼續等即時回應
+        // 沒有快照就維持即時結果
       }
-    }, FALLBACK_MS) : undefined
+    }
+    const timer = opts.stepId
+      ? window.setTimeout(() => { if (!finished) void applySnapshot() }, FALLBACK_MS)
+      : undefined
     try {
       await streamOnce("/api/v1/playground/compare/stream", {
         ...(unchanged && tid ? { template_id: tid } : { text: input }),
@@ -192,6 +201,7 @@ export function Playground() {
         } else if (event === "done") {
           finished = true
           setDone(data as Done)
+          if (opts.stepId && (!baselineText || !guardedText)) void applySnapshot()
           if (opts.stepId && !usedFallback && baselineText && guardedText) {
             // 成功的回應存成快照，下次逾時可用（僅 admin 有權限，失敗不影響展示）
             void apiClient.put(`/api/v1/demo/snapshots/${opts.stepId}`, {

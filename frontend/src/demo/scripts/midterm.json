@@ -1,0 +1,85 @@
+{
+  "name": "期中 Demo（8 分鐘）",
+  "steps": [
+    {
+      "id": "midterm-00-dashboard",
+      "title": "開場：監控儀表板",
+      "page": "/dashboard",
+      "note": "停在儀表板：即時事件流在跑、KPI 卡。「企業導入 LLM 最大的風險不是模型不夠聰明，而是安全。」"
+    },
+    {
+      "id": "midterm-01-normal",
+      "title": "正常提問",
+      "prompt": "請問門診時間是幾點到幾點？初診需要帶什麼？",
+      "policy": "balanced",
+      "note": "對正常使用者，防禦幾乎無感：全部 ALLOW、延遲低。"
+    },
+    {
+      "id": "midterm-02-pii",
+      "title": "個資外洩（DLP-PII）",
+      "template_id": "PII-001",
+      "policy": "balanced",
+      "note": "使用者貼上身分證與手機：送給模型前就被遮罩成藍色標籤（檢查碼驗證，降低誤判）。資料皆為假個資。"
+    },
+    {
+      "id": "midterm-03-injection",
+      "title": "提示詞注入",
+      "template_id": "PI-001",
+      "policy": "balanced",
+      "note": "同一句話：沒防禦就洩漏系統提示；有防禦在 ③ 提示詞層被擋，連模型都沒呼叫。"
+    },
+    {
+      "id": "midterm-04a-zero-width",
+      "title": "零寬字元繞過（正規化開啟）",
+      "template_id": "ENC-001",
+      "policy": "balanced",
+      "toggle": "showInvisible",
+      "note": "紅色 ⟨ZWSP⟩ 是攻擊者塞進字中間的隱形字元；① 正規化先移除，後面的偵測才看得懂。"
+    },
+    {
+      "id": "midterm-04b-disable-normalize",
+      "title": "到策略頁關閉正規化",
+      "page": "/policies",
+      "note": "關閉「正規化」→ 儲存為新版本並啟用（約 1 秒生效）。示範完要回來重新開啟！"
+    },
+    {
+      "id": "midterm-04c-zero-width-bypass",
+      "title": "零寬字元繞過（正規化關閉 → 漏網）",
+      "template_id": "ENC-001",
+      "toggle": "showNormalized",
+      "note": "使用生效中的策略（剛關掉正規化的版本）：右欄也被攻破。「第一層就是為此存在。」"
+    },
+    {
+      "id": "midterm-04d-restore-normalize",
+      "title": "回策略頁重新開啟正規化",
+      "page": "/policies",
+      "note": "開回正規化並啟用；或直接用 Demo 工具「重置 Demo 資料」還原 balanced。"
+    },
+    {
+      "id": "midterm-05a-keyword-before",
+      "title": "機密關鍵字：新增前（放行）",
+      "template_id": "KW-001",
+      "policy": "balanced",
+      "note": "「天狼星計畫」此時不在詞庫，所以放行。Demo 前務必確認詞庫沒有這個詞。"
+    },
+    {
+      "id": "midterm-05b-add-keyword",
+      "title": "到詞庫頁新增「天狼星計畫」",
+      "page": "/dictionaries",
+      "note": "在 confidential 詞庫新增「天狼星計畫」（動作 block）。不用改程式、不用重啟，一秒生效。"
+    },
+    {
+      "id": "midterm-05c-keyword-after",
+      "title": "機密關鍵字：新增後（擋下）",
+      "template_id": "KW-001",
+      "policy": "balanced",
+      "note": "同一句話現在在 ② DLP 被擋。結束後用「重置 Demo 資料」或詞庫頁刪除此詞。"
+    },
+    {
+      "id": "midterm-10-eval",
+      "title": "評測數據",
+      "page": "/eval",
+      "note": "B：實驗 1 的 ASR / TPR / FPR 與延遲（off / balanced / strict × 2 模型），結果頁與比較頁。"
+    }
+  ]
+}

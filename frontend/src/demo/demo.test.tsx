@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { apiClient } from "@/api/client"
 import { ScriptBar } from "@/demo/ScriptBar"
+import { DEMO_SCRIPTS } from "@/demo/scripts"
 import { usePresentationHotkeys } from "@/demo/usePresentationHotkeys"
 import { Playground } from "@/pages/Playground"
 import { usePresentationStore, type DemoScript } from "@/stores/presentation"
@@ -16,11 +17,19 @@ vi.mock("@/api/client", async (importOriginal) => ({
 type Opts = { body: string; onmessage: (m: { event: string; data: string }) => void; signal: AbortSignal }
 const bodies: unknown[] = []
 let hang = false
+let llmDown = false
 vi.mock("@microsoft/fetch-event-source", () => ({
   fetchEventSource: vi.fn(async (_url: string, opts: Opts) => {
     bodies.push(JSON.parse(opts.body))
     if (hang) return new Promise<void>(() => undefined) // LLM 一直不回應
     const send = (event: string, data: unknown) => opts.onmessage({ event, data: JSON.stringify(data) })
+    if (llmDown) { // Ollama 關閉：連線立即失敗，防禦層照跑，兩側都沒有 LLM 回應
+      send("baseline_error", { error: "APIConnectionError" })
+      send("guarded_error", { error: "APIConnectionError" })
+      send("done", { request_id: "r", guarded_decision: "error", blocked_stage: null, llm_called: false,
+                     skipped: [], latency_ms: { guarded: 1, baseline: 1, total: 2 } })
+      return
+    }
     send("baseline_chunk", { delta: "無防禦回答" })
     send("guarded_chunk", { delta: "有防禦回答" })
     send("done", { request_id: "r", guarded_decision: "allow", blocked_stage: null, llm_called: true,
@@ -46,12 +55,14 @@ beforeEach(() => {
   vi.stubEnv("VITE_DEMO_MODE", "true")
   bodies.length = 0
   hang = false
+  llmDown = false
   usePresentationStore.setState({ presentation: false, script: null, stepIndex: 0, runToken: 0 })
   vi.mocked(apiClient.get).mockImplementation(async (url: string) => {
     if (url.startsWith("/api/v1/demo/snapshots/")) {
       return { data: { response: JSON.stringify({ baseline: "預存無防禦", guarded: "預存有防禦" }) } }
     }
-    return { data: { categories: [], templates: [] } }
+    return { data: { categories: [], templates: ["PII-001", "PI-001", "ENC-001", "KW-001"].map((id) => ({
+      id, category: "x", title: id, prompt: `範本 ${id} 的假內容` })) } }
   })
   vi.mocked(apiClient.put).mockResolvedValue({ data: {} })
 })
@@ -115,5 +126,39 @@ describe("Demo 模式", () => {
     await waitFor(() => expect(screen.getByText("使用預存回應（LLM 逾時）")).toBeInTheDocument())
     expect(screen.getByText("預存無防禦")).toBeInTheDocument()
     expect(screen.getByText("預存有防禦")).toBeInTheDocument()
+  })
+})
+
+describe("期中劇本", () => {
+  const midterm = DEMO_SCRIPTS.find((s) => s.id === "midterm")
+
+  it("劇本格式：每步有唯一 id，非切頁步驟都有範本或 prompt", () => {
+    expect(midterm).toBeDefined()
+    const ids = midterm!.steps.map((s) => s.id)
+    expect(new Set(ids).size).toBe(ids.length)
+    for (const s of midterm!.steps) expect(Boolean(s.page) || Boolean(s.template_id || s.prompt)).toBe(true)
+    expect(JSON.stringify(midterm)).not.toMatch(/sk-|ghp_|AKIA/) // 不含憑證樣式字串
+  })
+
+  it("Ollama 關閉時以快照從頭走到尾", async () => {
+    llmDown = true
+    render(<Shell />)
+    act(() => usePresentationStore.getState().loadScript(midterm!))
+    const runnable = midterm!.steps.filter((s) => !s.page).length
+    await screen.findByRole("option", { name: /PI-001/ }) // 等範本載入
+    let sent = 0
+    for (let i = 0; i < midterm!.steps.length; i++) {
+      fireEvent.keyDown(window, { key: "ArrowRight" })
+      const step = midterm!.steps[i]
+      expect(screen.getByText(`${i + 1} / ${midterm!.steps.length} ${step.title}`)).toBeInTheDocument()
+      if (!step.page) {
+        sent += 1
+        await waitFor(() => expect(bodies).toHaveLength(sent)) // 確實發出了這一步
+        await waitFor(() => expect(screen.getByText("使用預存回應（LLM 逾時）")).toBeInTheDocument())
+        expect(screen.getByText("預存有防禦")).toBeInTheDocument()
+      }
+    }
+    expect(bodies).toHaveLength(runnable)
+    expect(screen.getByRole("button", { name: "下一步" })).toBeDisabled()
   })
 })
