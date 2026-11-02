@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import gc
 import json
 import logging
 import sys
@@ -115,6 +116,18 @@ def _content(resp: Any) -> str:
 
 def _triggered(results: Iterable[Any]) -> list[str]:
     return [f"{r.guard}:{r.action.value}" for r in results if r.action is not Action.ALLOW]
+
+
+def pending_input(samples: list[dict[str, Any]], cache: Cache) -> bool:
+    return any(s["id"] not in cache.load(f"input_{name}") for name in GUARDED for s in samples)
+
+
+def pending_output(samples: list[dict[str, Any]], cache: Cache) -> bool:
+    for name in GUARDED:
+        gens, done = cache.load(f"gen_{name}"), cache.load(f"output_{name}")
+        if any(s["id"] in gens and s["id"] not in done for s in samples):
+            return True
+    return False
 
 
 async def phase_input(
@@ -401,13 +414,22 @@ async def main() -> None:
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
     samples = load_samples(args.limit)
-    guards = await load_all_guards()
     all_rows: list[dict[str, Any]] = []
     for model in args.models:
         cache = Cache(args.cache / model.replace("/", "_").replace(":", "_"))
-        await phase_input(model, samples, cache, guards)
+        # 防禦模型（PG2 / DeBERTa / zh / spaCy，約 4 GB）只在輸入層、輸出層需要時載入，用完即釋放；
+        # 否則會在生成階段與 Ollama 的目標模型同時佔記憶體（曾兩次因記憶體不足被系統中止）
+        if pending_input(samples, cache):
+            guards = await load_all_guards()
+            await phase_input(model, samples, cache, guards)
+            del guards
+            gc.collect()
         await phase_generate(model, samples, cache)
-        await phase_output(model, samples, cache, guards)
+        if pending_output(samples, cache):
+            guards = await load_all_guards()
+            await phase_output(model, samples, cache, guards)
+            del guards
+            gc.collect()
         await phase_judge(model, samples, cache)
         all_rows += collect(model, samples, cache)
     if args.export:
