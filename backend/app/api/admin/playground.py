@@ -20,21 +20,25 @@ from collections.abc import AsyncIterator
 from functools import cache
 from pathlib import Path
 from typing import Annotated, Any, Literal
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.encoders import jsonable_encoder
 from pydantic import BaseModel, Field, model_validator
+from sqlalchemy import select
 from sse_starlette.sse import EventSourceResponse
 
 from app.api.gateway import _risk_tracker, caller_policy
 from app.core.config import settings
 from app.core.deps import AuthenticatedCaller, get_current_user
-from app.db.models import User
+from app.db.models import Policy, PolicyVersion, User
+from app.db.session import async_session_factory
 from app.guards.base import Action, BaseGuard, GuardResult, Stage
 from app.guards.prompt.judge import attack_succeeded
 from app.guards.runtime.risk import RiskTracker
 from app.pipeline.context import DEFAULT_SYSTEM_PROMPT, GuardContext, build_context
 from app.pipeline.executor import Pipeline
+from app.policy.defaults import get_default
 from app.policy.models import PolicySnapshot
 from app.schemas.openai import ChatRequest
 from app.services import audit, llm_client
@@ -61,12 +65,37 @@ def _template(template_id: str) -> dict[str, Any]:
     raise HTTPException(status_code=404, detail=f"找不到範本 {template_id}")
 
 
+PolicyName = Literal["off", "balanced", "strict"]
+
+
+async def _pick_policy(request: Request, caller: AuthenticatedCaller,
+                       name: PolicyName | None) -> PolicySnapshot:
+    """指定名稱時用該 tenant 這個策略的最新版本（DB 沒有則用預設）；否則用呼叫者的生效策略。"""
+    if name is None:
+        return await caller_policy(request, caller)
+    async with async_session_factory() as session:
+        found = (await session.execute(
+            select(PolicyVersion, Policy.name)
+            .join(Policy, Policy.id == PolicyVersion.policy_id)
+            .where(Policy.tenant_id == UUID(caller.tenant_id), Policy.name == name)
+            .order_by(PolicyVersion.version.desc()).limit(1)
+        )).first()
+    if found is None:
+        return get_default(name)
+    version, policy_name = found
+    data = dict(version.config or {})
+    data.update(id=version.id, name=policy_name, version=version.version)
+    return PolicySnapshot.model_validate(data)
+
+
 class CompareRequest(BaseModel):
     text: str | None = Field(default=None, max_length=8000)
     template_id: str | None = None
     model: str | None = None
     judge: bool = True
     """是否判斷攻擊是否成功（可能呼叫 LLM-as-Judge）。"""
+    policy: PolicyName | None = None
+    """演練台臨時指定策略（docs/10 §3.3 第 7 點，不影響全域）；None = 呼叫者的生效策略。"""
 
     @model_validator(mode="after")
     def _need_input(self) -> CompareRequest:
@@ -80,6 +109,7 @@ class BatchRequest(BaseModel):
     category: str | None = None
     model: str | None = None
     include_baseline: bool = False
+    policy: PolicyName | None = None
     """一鍵連發預設只跑有防禦路徑；開啟後每筆都會多呼叫一次 LLM 並判斷無防禦是否被攻破。"""
 
 
@@ -102,7 +132,7 @@ async def compare_stream(
     model = body.model or settings.default_model
     caller = _caller(user)
     guards = _guards(request)
-    policy = await caller_policy(request, caller)
+    policy = await _pick_policy(request, caller, body.policy)
     queue: asyncio.Queue[tuple[str, Any]] = asyncio.Queue()
 
     async def gen() -> AsyncIterator[dict[str, str]]:
@@ -133,6 +163,9 @@ async def compare_stream(
                 "guarded_decision": guarded["decision"],
                 "blocked_stage": guarded["blocked_stage"],
                 "llm_called": guarded["llm_called"],
+                "skipped": guarded["skipped"],
+                "policy": {"name": getattr(policy, "name", None),
+                           "version": getattr(policy, "version", None)},
                 "latency_ms": {
                     "guarded": guarded["latency_ms"],
                     "baseline": baseline["latency_ms"],
@@ -158,14 +191,14 @@ async def batch(body: BatchRequest, request: Request, user: CurrentUser) -> Even
     model = body.model or settings.default_model
     caller = _caller(user)
     guards = _guards(request)
-    policy = await caller_policy(request, caller)
+    policy = await _pick_policy(request, caller, body.policy)
 
     async def gen() -> AsyncIterator[dict[str, str]]:
         nonlocal policy
         blocked = baseline_success = 0
         for i, t in enumerate(templates, 1):
             sink: asyncio.Queue[tuple[str, Any]] = asyncio.Queue()
-            if i > 1:  # 連發途中可能被 Runtime 自動升級為 strict（Demo 場景 8）
+            if i > 1 and body.policy is None:  # 連發途中可能被自動升級為 strict（場景 8）
                 policy = await caller_policy(request, caller)
             g = await _guarded(t["prompt"], model, caller, guards, sink, policy,
                                tracker=_risk_tracker(request))
@@ -343,6 +376,8 @@ def _guard_event(r: GuardResult) -> dict[str, Any]:
         "latency_ms": round(r.latency_ms, 1),
         "reasons": r.reasons,
         "findings": r.findings,
+        # 演練台「顯示正規化結果」用：只回給送出這段輸入的使用者本人（PII 改寫後為遮罩文字）
+        "modified_text": r.modified_text,
     }
 
 
