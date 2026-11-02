@@ -3,7 +3,13 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { apiClient } from "@/api/client"
-import { diffConfigs, fieldSpec, parseJsonWithLine } from "@/components/policy/schema"
+import {
+  diffConfigs,
+  fieldSpec,
+  parseJsonWithLine,
+  type GuardSchemaItem,
+  type JsonSchema,
+} from "@/components/policy/schema"
 import { Policies } from "@/pages/Policies"
 import { useAuthStore } from "@/stores/auth"
 
@@ -13,7 +19,7 @@ vi.mock("@/api/client", async (importOriginal) => ({
 }))
 
 const ACTION_DEF = { Action: { enum: ["allow", "sanitize", "flag", "block"], type: "string" } }
-const GUARDS = [
+const GUARDS: GuardSchemaItem[] = [
   { name: "input.normalize", stage: "input",
     schema: { $defs: ACTION_DEF, properties: { enabled: { type: "boolean", default: true } } } },
   { name: "prompt.injection", stage: "prompt", schema: { $defs: ACTION_DEF, properties: {
@@ -43,7 +49,7 @@ function renderPage() {
 describe("schema helpers", () => {
   it("由 JSON Schema 推導滑桿、可為 null 的滑桿與 Action 下拉", () => {
     const root = GUARDS[1].schema
-    const props = root.properties as Record<string, object>
+    const props = root.properties as Record<string, JsonSchema>
     expect(fieldSpec("pg_block", props.pg_block, root)).toMatchObject({ kind: "slider", max: 1 })
     expect(fieldSpec("zh_flag", props.zh_flag, root)).toMatchObject({ kind: "slider", nullable: true })
     expect(fieldSpec("action", props.action, root)).toMatchObject({
