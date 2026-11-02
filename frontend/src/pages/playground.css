@@ -37,3 +37,4 @@
 .pg-bar span { display: block; height: 100%; background: var(--decision-allow); }
 .pg-batch table { width: 100%; border-collapse: collapse; font-size: .85rem; }
 .pg-batch th, .pg-batch td { padding: .35rem .5rem; border-bottom: 1px solid var(--bt-border); text-align: left; }
+.pg-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .7rem; }

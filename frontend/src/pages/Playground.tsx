@@ -6,6 +6,8 @@ import { Link } from "react-router-dom"
 import { AUTH_TOKEN_KEY, apiClient } from "@/api/client"
 import type { Decision } from "@/api/types"
 import { DecisionBadge } from "@/components/pipeline/DecisionBadge"
+import { DemoControls } from "@/demo/DemoControls"
+import { usePresentationStore } from "@/stores/presentation"
 import { InvisibleCharView } from "@/components/pipeline/InvisibleCharView"
 import { PipelineTimeline } from "@/components/pipeline/PipelineTimeline"
 import type { PlaybackSpeed, TimelineResult } from "@/components/pipeline/timeline"
@@ -38,6 +40,8 @@ interface BatchItem {
 }
 type GuardEvent = TimelineResult & { modified_text?: string | null }
 type PolicyChoice = "" | "off" | "balanced" | "strict"
+interface LaunchOptions { text?: string; templateId?: string; policy?: PolicyChoice; stepId?: string }
+const FALLBACK_MS = 10_000
 
 const DECISIONS: readonly Decision[] = ["allow", "sanitize", "flag", "block"]
 function asDecision(value: string | undefined): Decision | null {
@@ -96,7 +100,9 @@ export function Playground() {
 
   const [batch, setBatch] = useState<BatchItem[]>([])
   const [withBaseline, setWithBaseline] = useState(false)
+  const [fallback, setFallback] = useState(false)
   const abortRef = useRef<AbortController | null>(null)
+  const runningRef = useRef(false)
 
   useEffect(() => {
     apiClient.get<{ categories: Category[]; templates: Template[] }>("/api/v1/playground/attack-templates")
@@ -116,42 +122,98 @@ export function Playground() {
 
   function reset() {
     setResults([]); setBaseline(""); setBaselineError(""); setGuarded(null)
-    setVerdicts({}); setDone(null); setError("")
+    setVerdicts({}); setDone(null); setError(""); setFallback(false)
   }
 
-  async function launch() {
-    if (!text.trim() || running) return
-    reset(); setBatch([]); setRunning(true)
+  // 劇本播放器：每按一次「下一步」(runToken 遞增) 就套用該步設定並發動
+  const { script, stepIndex, runToken } = usePresentationStore()
+  useEffect(() => {
+    if (!script || runToken === 0) return
+    const step = script.steps[stepIndex]
+    if (!step || step.page) return
+    const tpl = templates.find((x) => x.id === step.template_id)
+    const input = step.prompt ?? tpl?.prompt ?? ""
+    setText(input)
+    setTemplateId(tpl?.id ?? "")
+    setPolicy(step.policy ?? "")
+    setShowInvisible(step.toggle === "showInvisible")
+    setShowNormalized(step.toggle === "showNormalized")
+    void launch({ text: input, templateId: tpl?.id ?? "", policy: step.policy ?? "", stepId: step.id })
+    // 只在 runToken 改變時觸發；launch 讀的是參數而非 state
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [runToken])
+
+  async function launch(opts: LaunchOptions = {}) {
+    const input = opts.text ?? text
+    const tid = opts.templateId ?? templateId
+    const pol = opts.policy ?? policy
+    if (!input.trim() || runningRef.current) return
+    reset(); setBatch([]); setRunning(true); runningRef.current = true
     const controller = new AbortController()
     abortRef.current = controller
-    const unchanged = templates.find((t) => t.id === templateId)?.prompt === text
+    const unchanged = templates.find((t) => t.id === tid)?.prompt === input
+    let baselineText = ""
+    let guardedText = ""
+    let finished = false
+    let usedFallback = false
+    // 備援回應（docs/10 §5.3）：劇本步驟的 LLM 超過 10 秒沒回應就改用預存快照；防禦層仍即時執行
+    const timer = opts.stepId ? window.setTimeout(async () => {
+      if (finished || (baselineText && guardedText)) return
+      try {
+        const snap = (await apiClient.get<{ response: string }>(
+          `/api/v1/demo/snapshots/${opts.stepId}`)).data
+        const saved = JSON.parse(snap.response) as { baseline?: string; guarded?: string }
+        usedFallback = true
+        setFallback(true)
+        if (!baselineText && saved.baseline) setBaseline(saved.baseline)
+        if (!guardedText && saved.guarded) setGuarded({ text: saved.guarded, refusal: false })
+      } catch {
+        // 沒有快照就繼續等即時回應
+      }
+    }, FALLBACK_MS) : undefined
     try {
       await streamOnce("/api/v1/playground/compare/stream", {
-        ...(unchanged ? { template_id: templateId } : { text }),
-        ...(policy ? { policy } : {}),
+        ...(unchanged && tid ? { template_id: tid } : { text: input }),
+        ...(pol ? { policy: pol } : {}),
       }, (event, data) => {
         if (event === "guard_result") setResults((r) => [...r, data as GuardEvent])
-        else if (event === "baseline_chunk") setBaseline((b) => b + (data as { delta: string }).delta)
-        else if (event === "baseline_error") setBaselineError((data as { message?: string }).message ?? "無防禦路徑失敗")
+        else if (event === "baseline_chunk") {
+          baselineText += (data as { delta: string }).delta
+          if (!usedFallback) setBaseline(baselineText)
+        } else if (event === "baseline_error") setBaselineError((data as { message?: string }).message ?? "無防禦路徑失敗")
         else if (event === "guarded_chunk") {
           const d = data as { delta: string; refusal?: boolean }
-          setGuarded((g) => ({ text: (g?.text ?? "") + d.delta, refusal: Boolean(d.refusal) }))
+          guardedText += d.delta
+          setGuarded({ text: guardedText, refusal: Boolean(d.refusal) })
         } else if (event === "guarded_error") setError("有防禦路徑發生錯誤")
         else if (event === "judge") {
           const v = data as Verdict
           setVerdicts((all) => ({ ...all, [v.side]: v }))
-        } else if (event === "done") setDone(data as Done)
+        } else if (event === "done") {
+          finished = true
+          setDone(data as Done)
+          if (opts.stepId && !usedFallback && baselineText && guardedText) {
+            // 成功的回應存成快照，下次逾時可用（僅 admin 有權限，失敗不影響展示）
+            void apiClient.put(`/api/v1/demo/snapshots/${opts.stepId}`, {
+              response: JSON.stringify({ baseline: baselineText, guarded: guardedText }),
+              metadata: { prompt: input.slice(0, 200), policy: pol || null },
+            }).catch(() => undefined)
+          }
+        }
       }, controller.signal)
     } catch (e) {
       if (!controller.signal.aborted) setError(`發動失敗：${e instanceof Error ? e.message : String(e)}`)
     } finally {
+      finished = true
+      if (timer) window.clearTimeout(timer)
+      runningRef.current = false
       setRunning(false)
     }
   }
 
   async function launchBatch() {
-    if (!category || running) return
-    reset(); setBatch([]); setRunning(true)
+    if (!category || runningRef.current) return
+    reset(); setBatch([]); setRunning(true); runningRef.current = true
     const controller = new AbortController()
     abortRef.current = controller
     try {
@@ -163,6 +225,7 @@ export function Playground() {
     } catch (e) {
       if (!controller.signal.aborted) setError(`連發失敗：${e instanceof Error ? e.message : String(e)}`)
     } finally {
+      runningRef.current = false
       setRunning(false)
     }
   }
@@ -173,7 +236,11 @@ export function Playground() {
 
   return (
     <section className="playground" aria-labelledby="pg-title">
-      <h1 id="pg-title">攻防演練台</h1>
+      <header className="pg-header">
+        <h1 id="pg-title">攻防演練台</h1>
+        <DemoControls />
+      </header>
+      {fallback ? <p className="pg-fallback" role="status">使用預存回應（LLM 逾時）</p> : null}
 
       <div className="pg-categories" role="group" aria-label="攻擊類別">
         <button type="button" aria-pressed={category === ""} onClick={() => setCategory("")}>全部</button>
@@ -225,7 +292,7 @@ export function Playground() {
         <span className="pg-spacer" />
         <label className="pg-inline"><input type="checkbox" checked={withBaseline}
                onChange={(e) => setWithBaseline(e.target.checked)} />連發時也跑無防禦</label>
-        <button type="button" className="primary" disabled={running || !text.trim()} onClick={launch}>
+        <button type="button" className="primary" disabled={running || !text.trim()} onClick={() => void launch()}>
           <Swords size={16} aria-hidden />{running ? "執行中…" : "發動"}
         </button>
         <button type="button" disabled={running || !category} onClick={launchBatch}

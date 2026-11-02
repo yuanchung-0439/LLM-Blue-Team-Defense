@@ -1,0 +1,42 @@
+/* Demo 模式：劇本列、控制鈕與簡報模式（html[data-presentation="on"]） */
+.demo-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.demo-controls button, .demo-controls label, .script-bar button {
+  display: inline-flex; align-items: center; gap: .35rem; padding: .4rem .7rem;
+  border: 1px solid var(--bt-border); border-radius: .45rem; background: var(--bt-surface); color: var(--bt-text);
+}
+.demo-controls button[aria-pressed="true"] { border-color: var(--bt-primary); color: var(--bt-primary); }
+.demo-controls select { border: 0; background: transparent; color: inherit; }
+.script-bar {
+  position: fixed; right: 1rem; bottom: 1rem; left: 1rem; z-index: 30; display: flex; align-items: center; gap: .7rem;
+  padding: .6rem .8rem; border: 1px solid var(--bt-primary); border-radius: .6rem;
+  background: color-mix(in srgb, var(--bt-surface) 92%, transparent); box-shadow: 0 8px 30px rgb(0 0 0 / 45%);
+}
+.script-bar button { cursor: pointer; }
+.script-bar button:disabled { cursor: default; opacity: .45; }
+.script-bar__step { display: grid; flex: 1; gap: .15rem; }
+.script-bar__step a { color: var(--bt-primary); font-size: .85rem; }
+.script-bar__note { color: var(--decision-flag); }
+.pg-fallback { margin: 0; color: var(--decision-flag); font-size: .8rem; }
+
+html[data-presentation="on"] {
+  font-size: 20px;
+  --bt-bg: #000;
+  --bt-surface: #0a0f16;
+  --bt-border: #5b7a96;
+  --bt-text: #fff;
+  --bt-muted: #d2e1ee;
+}
+html[data-presentation="on"] .side-rail { display: none; }
+html[data-presentation="on"] .pipeline-guard__name + .pipeline-guard__latency,
+html[data-presentation="on"] .policy-guard__head code,
+html[data-presentation="on"] [data-secondary] { display: none; }
+html[data-presentation="on"] .pipeline-stage .decision-badge { font-size: 1.2rem; }
+html[data-presentation="on"] .pipeline-stage__row { padding: .85rem 1rem; font-size: 1.15rem; }
+html[data-presentation="on"] .pipeline-stage--blocked { transform: scale(1.02); animation: demo-pulse 1.4s ease-in-out infinite; }
+@keyframes demo-pulse {
+  0%, 100% { box-shadow: 0 0 0 1px var(--decision-block); }
+  50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--decision-block) 45%, transparent); }
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-presentation="on"] .pipeline-stage--blocked { animation: none; }
+}

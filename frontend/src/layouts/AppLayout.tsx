@@ -19,6 +19,8 @@ import { NavLink, Outlet, useNavigate } from "react-router-dom"
 
 import type { Role } from "@/api/types"
 import { useActivePolicy } from "@/components/policy/api"
+import { ScriptBar } from "@/demo/ScriptBar"
+import { usePresentationHotkeys } from "@/demo/usePresentationHotkeys"
 import { useAuthStore } from "@/stores/auth"
 import "@/styles/theme.css"
 import "@/styles/layout.css"
@@ -70,6 +72,7 @@ export function AppLayout() {
   const logout = useAuthStore((state) => state.logout)
   const navigate = useNavigate()
   const active = useActivePolicy(Boolean(user))
+  usePresentationHotkeys()
   if (!user) return null
 
   const signOut = () => {
@@ -120,6 +123,7 @@ export function AppLayout() {
         })}
       </aside>
       <main className="workspace-main"><Outlet /></main>
+      <ScriptBar />
     </div>
   )
 }
