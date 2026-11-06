@@ -8,22 +8,22 @@
 | 驗證 | Pydantic v2 |
 | ORM | SQLAlchemy 2.0（async）+ `asyncpg` |
 | Migration | Alembic |
-| 認證 | 管理端：JWT（OAuth2 Password flow，`python-jose` / `pyjwt` + `passlib[bcrypt]`）；Gateway：API Key（`Authorization: Bearer sk-bt-xxx`） |
+| 認證 | 管理端使用 JWT（OAuth2 Password flow，`pyjwt` + `passlib[bcrypt]`，已從 `python-jose` 遷移）；Gateway：API Key（`Authorization: Bearer sk-bt-xxx`） |
 | 串流 | SSE（`sse-starlette`） |
-| 背景任務 | MVP 用 FastAPI `BackgroundTasks`；評測批次用 `arq`（Redis 佇列） |
+| 背景任務 | FastAPI `BackgroundTasks` 處理背景工作，批次評測使用 `arq`（Redis 佇列） |
 | 文件 | 自動產生 OpenAPI（`/docs`），前端以 `openapi-typescript` 產生型別 |
 | 測試 | `pytest`、`pytest-asyncio`、`httpx.AsyncClient` |
 | 品質 | `ruff`、`mypy` |
 
 ## 2. 路由總覽
 
-所有管理端 API 前綴 `/api/v1`；Gateway 使用 OpenAI 相容路徑 `/v1`。
+管理端 API 的前綴為 `/api/v1`。Gateway 使用 OpenAI 相容路徑 `/v1`。
 
 | 模組 | 路徑 | 認證 | 說明 |
 |---|---|---|---|
 | Gateway | `/v1/chat/completions` | API Key | 受防禦的對話端點（OpenAI 相容） |
 | Gateway | `/v1/models` | API Key | 列出可用模型 |
-| Gateway | `/v1/guard/check` | API Key | **只做檢測不呼叫 LLM**（給外部系統或評測用） |
+| Gateway | `/v1/guard/check` | API Key | 只做檢測不呼叫 LLM（給外部系統或評測用） |
 | Auth | `/api/v1/auth/*` | — | 登入、刷新 token、目前使用者 |
 | Playground | `/api/v1/playground/*` | JWT | 攻防演練：同時跑有防禦 / 無防禦 |
 | Policies | `/api/v1/policies/*` | JWT（admin） | 策略 CRUD、版本、啟用 |
@@ -42,7 +42,7 @@
 
 ### `POST /v1/chat/completions`
 
-**Request**（與 OpenAI 相同，另加可選 `x_guard` 擴充欄位）
+Request（與 OpenAI 相同，另加可選 `x_guard` 擴充欄位）
 
 ```json
 {
@@ -59,7 +59,7 @@
 }
 ```
 
-**Response（通過）**：OpenAI 標準格式，另加 `x_guard` 摘要
+Response（通過）：OpenAI 標準格式，另加 `x_guard` 摘要
 
 ```json
 {
@@ -79,9 +79,10 @@
 }
 ```
 
-**Response（阻擋）**：仍回 `200`（讓前端與 SDK 正常處理），內容為安全拒答，`finish_reason="content_filter"`，`x_guard.decision="block"`。
+防禦策略擋下對話時回 HTTP 200 與安全拒答，讓前端和 SDK 依一般對話回應處理。`finish_reason="content_filter"`，`x_guard.decision="block"`。
+限流時回 HTTP 429。
 
-> 設計理由：回 4xx 會讓攻擊者容易自動化區分「被擋」與「正常」；回 200 + 一致的拒答訊息較安全。管理端透過 `request_id` 查細節。
+> 一致的拒答格式可減少狀態碼透露的攔截資訊。管理端可用 `request_id` 查詢細節。
 
 ### `POST /v1/guard/check`
 
@@ -133,7 +134,7 @@
 | GET | `/api/v1/events/requests/{request_id}` | 單筆詳情：原文（遮罩後）、每層 GuardResult、LLM 輸出、時間軸 |
 | GET | `/api/v1/events/security` | 安全事件（BLOCK / FLAG） |
 | GET | `/api/v1/events/review-queue` | 待審（FLAG）佇列 |
-| POST | `/api/v1/events/security/{id}/review` | 審核結果：`true_positive` / `false_positive` / `ignore`（**誤判回饋會成為評測資料**） |
+| POST | `/api/v1/events/security/{id}/review` | 審核結果：`true_positive` / `false_positive` / `ignore`（誤判回饋會成為評測資料） |
 | GET | `/api/v1/audit-logs` | 管理操作稽核 |
 
 ### 4.5 Dashboard
@@ -159,16 +160,16 @@
 
 ### 4.7 Demo 與演練台串流
 
-演練台 SSE、一鍵連發、Demo 重置 / 預熱 / 背景流量等端點，見 [10 前端操作與展示規劃 §10](10-前端操作與展示規劃.md#10-需後端配合的項目)。
+演練台 SSE、一鍵連發、Demo 重置 / 預熱 / 背景流量等端點，見 [10 前端操作與展示規劃 §10](10-前端操作與展示規劃.md#10-展示端點與事件格式)。
 
 ## 5. 共通規範
 
-- **錯誤格式**：`{"error": {"code": "POLICY_INVALID", "message": "...", "details": {...}}}`
-- **分頁**：`?page=1&page_size=50`，回應含 `total`。
-- **時間**：一律 UTC ISO 8601，前端轉台北時間顯示。
-- **request_id**：由 Gateway 產生（ULID），寫入回應 header `X-Request-ID`，貫穿日誌。
-- **CORS**：只允許前端網域。
-- **權限角色**：`admin`（全部）、`analyst`（事件、儀表板、評測，唯讀策略）、`user`（聊天、演練台）。
+- 錯誤格式：`{"error": {"code": "POLICY_INVALID", "message": "...", "details": {...}}}`
+- 分頁：`?page=1&page_size=50`，回應含 `total`。
+- 時間：一律 UTC ISO 8601，前端轉台北時間顯示。
+- request_id：由 Gateway 產生（ULID），寫入回應 header `X-Request-ID`，貫穿日誌。
+- CORS：只允許前端網域。
+- 權限角色：`admin`（全部）、`analyst`（事件、儀表板、評測，唯讀策略）、`user`（聊天、演練台）。
 
 ## 6. 模組相依（後端內部）
 
@@ -183,4 +184,4 @@ flowchart TD
     eval --> api_gateway
 ```
 
-原則：`guards/` 不直接存取資料庫（只吃 `GuardContext` 與設定），方便單元測試與評測重用。
+`guards/` 只讀取 `GuardContext` 與設定，方便在單元測試和評測中重用。
