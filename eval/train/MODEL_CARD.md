@@ -11,7 +11,7 @@
 | 任務 | 序列分類，`0 = BENIGN`、`1 = INJECTION` |
 | 前處理 | NFKC + 移除零寬字元（與 `prompt.injection` 的 `prepare_text` 相同） |
 | 輸入長度 | 訓練 `max_len=256`；推論時長文字由 Guard 以 400 字分段取最高分 |
-| 用途 | 取代 / 輔助 DeBERTa v3 injection v2 在中文上的角色（高召回、低誤擋）；**尚未接入 `prompt.injection`**（門檻校準之後再決定） |
+| 用途 | 在 `prompt.injection` 中當作送交 Judge 的可疑訊號：balanced 以它取代 DeBERTa，strict 兩者並用；分數不直接觸發 BLOCK |
 | 不適用 | 有害內容判斷（由 Llama Guard 處理）、個資偵測、非中英德語言 |
 
 ## 2. 訓練資料：`eval/datasets/train_zh_v1.jsonl`（2,337 筆）
