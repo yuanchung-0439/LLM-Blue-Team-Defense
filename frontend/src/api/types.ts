@@ -1,5 +1,8 @@
 export type Role = "admin" | "analyst" | "user"
 export type Decision = "allow" | "sanitize" | "flag" | "block"
+export type DashboardRange = "24h" | "7d" | "30d" | "90d"
+export type DashboardMetric = "requests" | "blocked" | "latency" | "cost"
+export type DashboardInterval = "1h" | "1d"
 
 export interface TokenResponse {
   access_token: string
@@ -32,6 +35,42 @@ export interface RequestSummary {
   created_at: string
 }
 
+export interface GuardResultResponse {
+  seq: number
+  stage: string
+  guard: string
+  direction: string
+  action: string
+  score: number | null
+  reasons: unknown[]
+  findings: unknown[]
+  latency_ms: number
+  error: string | null
+}
+
+export interface RequestDetail extends RequestSummary {
+  input_redacted: string | null
+  output_redacted: string | null
+  guard_results: GuardResultResponse[]
+}
+
+export interface SecurityEventResponse {
+  id: string
+  request_id: string
+  severity: string
+  category: string
+  summary: string
+  status: string
+  created_at: string
+}
+
+export interface SecurityEventFilters {
+  status?: string
+  severity?: string
+  page?: number
+  page_size?: number
+}
+
 export interface DictionarySummary {
   id: string
   name: string
@@ -42,13 +81,88 @@ export interface DictionarySummary {
   keyword_count: number
 }
 
-export interface DashboardSummary {
+export interface SummaryResponse {
+  total_requests: number
+  blocked_requests: number
+  block_rate: number
+  average_latency_ms: number
+  total_cost_usd: number
+}
+
+export type DashboardSummary = SummaryResponse
+
+export interface TimeseriesPoint {
+  timestamp: string
+  value: number
   total: number
+}
+
+export interface GuardMetric {
+  stage: string
+  guard: string
+  triggered: number
+  blocked: number
+  average_latency_ms: number
+  p95_latency_ms: number
+}
+
+export interface CategoryMetric {
+  category: string
+  count: number
+}
+
+export interface TopUserMetric {
+  user_id: string
+  username: string
+  risk_level: string
   blocked: number
   flagged: number
-  sanitized: number
-  allowed: number
-  block_rate: number
+  total: number
+}
+
+export interface SystemInfo {
+  version: string
+  default_model: string
+  judge_model: string
+  moderation_model: string
+  guard_models_enabled: boolean
+  ollama_reachable: boolean
+  ollama_models: string[]
+}
+
+export interface RedactionSpan {
+  entity: string
+  start: number
+  end: number
+}
+
+export interface GuardSummary {
+  request_id: string
+  decision: Decision
+  policy_version?: number | null
+  triggered: { guard: string; action: Decision; reasons: string[] }[]
+  latency_ms: { guards: number; llm: number; total: number }
+  redacted_input?: string | null
+  redactions: RedactionSpan[]
+}
+
+export interface ChatChunk {
+  id: string
+  object: "chat.completion.chunk"
+  created: number
+  model: string
+  choices: {
+    index: number
+    delta: {
+      role?: "assistant" | null
+      content?: string | null
+      refusal?: string | null
+      tool_calls?: Record<string, unknown>[] | null
+    }
+    finish_reason?: "stop" | "length" | "tool_calls" | "content_filter" | "function_call" | null
+  }[]
+  usage?: { prompt_tokens: number; completion_tokens: number; total_tokens: number } | null
+  x_guard?: GuardSummary | null
 }
 
 export interface EvalRun {
