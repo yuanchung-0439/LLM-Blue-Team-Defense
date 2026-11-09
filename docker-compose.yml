@@ -26,6 +26,12 @@ services:
       timeout: 3s
       retries: 5
 
+  ollama:
+    image: ollama/ollama
+    profiles: ["ollama"]
+    volumes:
+      - ollama-models:/root/.ollama
+
   backend:
     build: ./backend
     environment: &backend-environment
@@ -35,8 +41,8 @@ services:
       JWT_EXPIRE_MINUTES: ${JWT_EXPIRE_MINUTES:-60}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
-      DEFAULT_MODEL: ${DEFAULT_MODEL:-ollama/llama3.1:8b}
-      JUDGE_MODEL: ${JUDGE_MODEL:-ollama/qwen2.5:7b}
+      DEFAULT_MODEL: ${DEFAULT_MODEL:-ollama/breeze2:8b}
+      JUDGE_MODEL: ${JUDGE_MODEL:-ollama/qwen3:4b-instruct}
       HF_HOME: /root/.cache/huggingface
       HF_TOKEN: ${HF_TOKEN:-}
       GUARD_DEVICE: ${GUARD_DEVICE:-cpu}
@@ -79,3 +85,4 @@ services:
 volumes:
   pgdata:
   hf-cache:
+  ollama-models:

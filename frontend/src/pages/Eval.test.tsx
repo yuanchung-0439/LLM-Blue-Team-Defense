@@ -60,7 +60,7 @@ describe("Eval", () => {
       name: "",
       dataset_ids: ["dataset-1"],
       policy_version_id: null,
-      target_model: "ollama/llama3.1:8b",
+      target_model: "ollama/breeze2:8b",
       disabled_guards: ["prompt.injection", "prompt.judge"],
     }))
   })

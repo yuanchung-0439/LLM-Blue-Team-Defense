@@ -19,8 +19,8 @@ class Settings(BaseSettings):
     jwt_expire_minutes: int = 60
     cors_origins: Annotated[list[str], NoDecode] = ["http://localhost:5173"]
     ollama_base_url: str = "http://localhost:11434"
-    default_model: str = "ollama/llama3.1:8b"
-    judge_model: str = "ollama/qwen2.5:7b"
+    default_model: str = "ollama/breeze2:8b"
+    judge_model: str = "ollama/qwen3:4b-instruct"
     guard_device: str = "cpu"
     guard_models_enabled: bool = True
     """false 時需要 HF 模型的 Guard 不載入模型並放行（僅供單元測試 / CI；正式環境不可關閉）。"""
