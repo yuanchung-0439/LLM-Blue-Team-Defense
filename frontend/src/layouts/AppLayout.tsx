@@ -17,6 +17,7 @@ import {
 import type { LucideIcon } from "lucide-react"
 import { NavLink, Outlet, useNavigate } from "react-router-dom"
 
+import { useSystemInfo } from "@/api/hooks"
 import type { Role } from "@/api/types"
 import { useActivePolicy } from "@/components/policy/api"
 import { ScriptBar } from "@/demo/ScriptBar"
@@ -72,6 +73,8 @@ export function AppLayout() {
   const logout = useAuthStore((state) => state.logout)
   const navigate = useNavigate()
   const active = useActivePolicy(Boolean(user))
+  const canReadSystemInfo = user?.role === "admin" || user?.role === "analyst"
+  const systemInfo = useSystemInfo(canReadSystemInfo)
   usePresentationHotkeys()
   if (!user) return null
 
@@ -83,6 +86,8 @@ export function AppLayout() {
   const policyLabel = active.data?.policy_name
     ? `${active.data.policy_name} v${active.data.version}`
     : "—"
+  const model = canReadSystemInfo ? systemInfo.data?.default_model : undefined
+  const modelLabel = model?.replace(/^ollama\//, "") || "—"
 
   return (
     <div className="workspace-shell">
@@ -93,7 +98,7 @@ export function AppLayout() {
         </NavLink>
         <div className="top-bar-context" aria-label="目前執行環境">
           <span className="policy-chip">策略：{policyLabel}</span>
-          <span className="model-chip">模型：llama3.1:8b <ChevronDown size={14} aria-hidden="true" /></span>
+          <span className="model-chip">模型：{modelLabel} <ChevronDown size={14} aria-hidden="true" /></span>
           <span className="live-chip"><span aria-hidden="true">●</span> Live</span>
         </div>
         <div className="account">
