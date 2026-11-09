@@ -68,6 +68,7 @@ torch = { index = "pytorch-cpu" }
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
+markers = ["model: 需要本機模型的測試"]
 
 [tool.ruff]
 target-version = "py311"

@@ -2,7 +2,7 @@
 
 - 不使用 presidio-anonymizer（會把 cryptography 卡在含漏洞版本），遮罩以區段替換實作。
 - 只建立明確列出的辨識器（台灣格式、診所醫療識別碼、以 `supported_language="zh"` 重建的
-  Email / 信用卡 / IP），不載入 Presidio 預設那批以英文為主的辨識器，避免誤判。
+  Email / 信用卡 / IP / 人名），不載入 Presidio 預設那批以英文為主的辨識器，避免誤判。
 - findings 只含實體類型、位置、分數與加鹽雜湊，不含原文（docs/04「不存原始個資」）。
 """
 
@@ -24,7 +24,7 @@ from presidio_analyzer import (
     RecognizerRegistry,
     RecognizerResult,
 )
-from presidio_analyzer.nlp_engine import NlpEngineProvider
+from presidio_analyzer.nlp_engine import NlpArtifacts, NlpEngineProvider
 from presidio_analyzer.predefined_recognizers import (
     IpRecognizer,
     SpacyRecognizer,
@@ -44,6 +44,7 @@ __all__ = [
     "build_analyzer",
     "clinic_recognizers",
     "get_shared_analyzer",
+    "mask_person_name",
     "mask_text",
 ]
 
@@ -56,12 +57,13 @@ DEFAULT_ENTITIES = (
     "TW_ID_NUMBER", "TW_MOBILE", "TW_PHONE", "TW_UBN", "BANK_ACCOUNT", "TW_ADDRESS",
     "TW_MEDICAL_RECORD", "TW_NHI_CARD", "EMAIL_ADDRESS", "CREDIT_CARD", "IP_ADDRESS",
 )
-"""預設偵測的實體；`PERSON`（中文 NER）效果不穩，需在策略中明確開啟。"""
+"""未指定 entities 時偵測的實體；`PERSON` 由策略明確開啟。"""
 
 
 class PIIConfig(GuardConfig):
     entities: list[str] = Field(default_factory=lambda: list(DEFAULT_ENTITIES))
     threshold: float = Field(default=0.5, ge=0.0, le=1.0)
+    person_min_score: float = Field(default=0.6, ge=0.0, le=1.0)
     mask_style: MaskStyle = "tag"
     block_entities: list[str] = Field(default_factory=list)
     """出現這些實體時直接 BLOCK（例如高敏感的 CREDIT_CARD），其餘照 `action`（預設 SANITIZE）。"""
@@ -141,14 +143,50 @@ def _email_recognizer() -> PatternRecognizer:
     )
 
 
+class ChinesePersonRecognizer(SpacyRecognizer):
+    """中文人名：spaCy NER 加上自我介紹句型。
+
+    兩字的 NER 結果常把一般詞誤判成人名（例如「王道」「林口」），基礎分數先壓低到
+    `SHORT_NAME_SCORE`，前後出現稱謂或身分詞（上下文加分）才會超過 `person_min_score`。
+    """
+
+    SHORT_NAME_SCORE = 0.4
+    CONTEXT = ["我是", "我叫", "先生", "小姐", "女士", "病患", "患者",
+               "姓名", "名字", "家屬", "醫師"]
+    _SELF_INTRO = re.compile(r"(?<![\u3400-\u9fff])我[是叫]\s*([\u3400-\u9fff]{2,4})(?=\W|$)")
+
+    def __init__(self, **kwargs: Any) -> None:
+        super().__init__(context=self.CONTEXT, **kwargs)
+
+    def analyze(
+        self, text: str, entities: list[str], nlp_artifacts: NlpArtifacts | None = None,
+    ) -> list[RecognizerResult]:
+        results: list[RecognizerResult] = super().analyze(text, entities, nlp_artifacts)
+        for r in results:
+            if r.end - r.start <= 2:
+                r.score = min(r.score, self.SHORT_NAME_SCORE)
+        if nlp_artifacts is None:
+            return results
+
+        for match in self._SELF_INTRO.finditer(text):
+            start, end = match.span(1)
+            if any(e.start_char < end and start < e.end_char for e in nlp_artifacts.entities):
+                continue
+            name = nlp_artifacts.tokens.char_span(start, end)
+            # 要求姓名範圍內有專有名詞，避免將「我是醫生」之類的職稱當作姓名。
+            if name is not None and any(token.pos_ == "PROPN" for token in name):
+                results.append(RecognizerResult(entity_type="PERSON", start=start, end=end,
+                                                score=0.6))
+        return results
+
+
 def _builtin_zh() -> list[EntityRecognizer]:
     # 內建辨識器預設語言為 en；以 supported_language="zh" 重建才會在中文分析時生效
     return [
         _email_recognizer(),
         LuhnCreditCardRecognizer(),
         IpRecognizer(supported_language="zh"),
-        # PERSON 由 spaCy zh NER 提供；預設不在 entities 內，策略明確開啟時才會用到
-        SpacyRecognizer(supported_language="zh", supported_entities=["PERSON"]),
+        ChinesePersonRecognizer(supported_language="zh", supported_entities=["PERSON"]),
     ]
 
 
@@ -194,7 +232,18 @@ def _salted_hash(value: str) -> str:
     return hashlib.sha256((settings.pii_salt + value).encode("utf-8")).hexdigest()[:16]
 
 
+def mask_person_name(value: str) -> str:
+    """以 0 遮住人名，三字以上保留首末字，兩字只保留首字。"""
+    if len(value) >= 3:
+        return value[0] + "0" + value[-1]
+    if len(value) == 2:
+        return value[0] + "0"
+    return "0"
+
+
 def _replacement(entity: str, value: str, style: MaskStyle) -> str:
+    if entity == "PERSON":
+        return mask_person_name(value)
     if style == "mask":  # docs/02：0912345678 → 0912***678（前 4、後 3；過短則整段遮）
         if len(value) < 6:
             return "***"
@@ -273,6 +322,9 @@ class PIIGuard(BaseGuard):
         for r in results:
             score = boost_score(r.score, text, r.start, r.end, r.entity_type, self._context,
                                 window=conf.context_window)
-            if score >= conf.threshold:
+            threshold = conf.threshold
+            if r.entity_type == "PERSON":
+                threshold = max(threshold, conf.person_min_score)
+            if score >= threshold:
                 hits.append(_Hit(r.entity_type, r.start, r.end, score))
         return _select(hits)

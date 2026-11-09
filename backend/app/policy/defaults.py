@@ -20,6 +20,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from app.guards.dlp.pii import DEFAULT_ENTITIES
 from app.policy.models import PolicySnapshot
 
 __all__ = ["BALANCED", "DEFAULT_POLICIES", "OFF", "STRICT", "get_default"]
@@ -42,7 +43,7 @@ _BALANCED_STAGES: dict[str, dict[str, dict[str, Any]]] = {
     },
     "dlp": {
         "pii": {"enabled": True, "action": "sanitize", "threshold": 0.5, "mask_style": "tag",
-                "block_entities": []},
+                "entities": [*DEFAULT_ENTITIES, "PERSON"], "block_entities": []},
         "keyword": {"enabled": True, "dictionaries": ["confidential", "profanity"]},
         "secrets": {"enabled": True, "action": "block"},
     },
@@ -61,7 +62,7 @@ _BALANCED_STAGES: dict[str, dict[str, dict[str, Any]]] = {
         "keyword": {"enabled": True, "dictionaries": ["confidential"]},
         # 與 dlp.pii 相同辨識器，遮罩模型輸出中的個資
         "pii": {"enabled": True, "action": "sanitize", "threshold": 0.5, "mask_style": "tag",
-                "block_entities": []},
+                "entities": [*DEFAULT_ENTITIES, "PERSON"], "block_entities": []},
     },
     "runtime": {
         # 只記錄用量；每日 token 預算預設不限制（strict 才設上限）
