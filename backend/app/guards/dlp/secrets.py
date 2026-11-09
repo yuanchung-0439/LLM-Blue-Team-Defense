@@ -6,6 +6,7 @@ import asyncio
 import hashlib
 import re
 from dataclasses import dataclass
+from threading import Lock
 from typing import Any
 
 from detect_secrets.core.scan import scan_line
@@ -66,6 +67,7 @@ _SECRET_CONTEXT = re.compile(
 )
 _CONTEXT_WINDOW = 30
 """高熵字串前方多少字元內要出現秘密上下文詞。"""
+_SCAN_SETTINGS_LOCK = Lock()
 
 
 _ASSIGNMENT = re.compile(
@@ -131,7 +133,8 @@ def _scan(text: str) -> list[_SecretMatch]:
         if not any(match.start < end and start < match.end for start, end in occupied):
             matches.append(match)
             occupied.append((match.start, match.end))
-    with default_settings():
+    # detect-secrets 設定是程序共用的，防護與稽核掃描不可同時切換。
+    with _SCAN_SETTINGS_LOCK, default_settings():
         for candidate in _TOKEN_CANDIDATE.finditer(text):
             if any(candidate.start() < end and start < candidate.end() for start, end in occupied):
                 continue
