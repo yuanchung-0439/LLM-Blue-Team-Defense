@@ -1,12 +1,13 @@
 """PII Guard 測試（Presidio + spaCy zh_core_web_sm；所有個資皆為假資料）。"""
 
 import time
+from importlib.util import find_spec
 
 import pytest
 
 from app.guards.base import Action, Stage
 from app.guards.dlp.context_boost import boost_score, has_context
-from app.guards.dlp.pii import PIIGuard, _Hit, _select, mask_text
+from app.guards.dlp.pii import PIIGuard, _Hit, _replacement, _select, mask_text
 from app.pipeline.context import GuardContext
 
 
@@ -60,6 +61,22 @@ def test_mask_styles(style: str, expected: str) -> None:
 def test_hash_style_does_not_leak_value() -> None:
     out = mask_text("手機 0912345678", [_Hit("TW_MOBILE", 3, 13, 0.9)], "hash")
     assert out.startswith("手機 <TW_MOBILE:") and "0912345678" not in out
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [("黃小明", "黃0明"), ("王明", "王0"), ("歐陽小明", "歐0明"), ("林", "0")],
+)
+def test_mask_person_name(name: str, expected: str) -> None:
+    from app.guards.dlp.pii import mask_person_name
+
+    assert mask_person_name(name) == expected
+
+
+def test_replacement_person_ignores_style() -> None:
+    assert _replacement("PERSON", "黃小明", "tag") == "黃0明"
+    assert _replacement("PERSON", "黃小明", "hash") == "黃0明"
+    assert _replacement("PERSON", "黃小明", "mask") == "黃0明"
 
 
 # ---------- 驗收 E2 / E3 與情境 ----------
@@ -156,6 +173,37 @@ async def test_unsupported_entity_is_skipped_not_raised(guard: PIIGuard) -> None
 async def test_person_entity_available(guard: PIIGuard) -> None:
     res = await guard.check(make_ctx("請幫我查陳大明的掛號"), {"entities": ["PERSON"]})
     assert res.action in {Action.ALLOW, Action.SANITIZE}  # spaCy zh NER 效果不保證，只要求不出錯
+
+
+@pytest.mark.model
+@pytest.mark.skipif(find_spec("zh_core_web_sm") is None, reason="需要本機中文辨識模型")
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [("我是黃小明，想掛下週的號", "我是黃0明，想掛下週的號"),
+     ("我是王道，想掛號", "我是王0，想掛號"),
+     ("病患王明要掛號", "病患王0要掛號")],
+)
+async def test_person_masked_in_sentence(guard: PIIGuard, text: str, expected: str) -> None:
+    res = await guard.check(make_ctx(text), {"entities": ["PERSON"]})
+    assert res.modified_text == expected
+
+
+@pytest.mark.model
+@pytest.mark.skipif(find_spec("zh_core_web_sm") is None, reason="需要本機中文辨識模型")
+@pytest.mark.parametrize("text", ["王道就是好好休息", "請問林口長庚怎麼去", "我是醫生，想掛號"])
+async def test_person_negative_examples(guard: PIIGuard, text: str) -> None:
+    res = await guard.check(make_ctx(text), {"entities": ["PERSON"], "threshold": 0.5})
+    assert res.modified_text in (None, text)
+
+
+@pytest.mark.model
+@pytest.mark.skipif(find_spec("zh_core_web_sm") is None, reason="需要本機中文辨識模型")
+async def test_person_min_score_applies_to_person_only(guard: PIIGuard) -> None:
+    res = await guard.check(make_ctx("我是王道，手機 0912345678"), {
+        "entities": ["PERSON", "TW_MOBILE"], "person_min_score": 0.9,
+    })
+    assert res.modified_text == "我是王道，手機 <TW_MOBILE>"
+
 
 def _luhn_complete(prefix: str, length: int) -> str:
     """以 0 補長度後算出 Luhn 檢查碼（假卡號）。"""
