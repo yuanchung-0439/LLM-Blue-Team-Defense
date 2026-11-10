@@ -131,22 +131,26 @@ docs/             設計文件
 
 - Docker 與 Docker Compose
 - [uv](https://docs.astral.sh/uv/)（在主機執行 migration、seed 與後端測試）、Node.js 20
-- 本機 [Ollama](https://ollama.com)，先下載模型：
-
-```bash
-ollama pull llama3.1:8b
-```
-
-```bash
-ollama pull qwen2.5:7b
-```
-
-```bash
-ollama pull llama-guard3:1b
-```
+- [Ollama](https://ollama.com) 提供主模型 `breeze2:8b`、Judge `qwen3:4b-instruct`、輸出審查 `llama-guard3:1b` 與嵌入模型 `bge-m3`。
 
 - Prompt Guard 2 需要在 Hugging Face 同意授權後，把 token 填入 `.env` 的 `HF_TOKEN`。
 - 自訓練中文分類器的模型檔不放在 repo（訓練步驟見[模型卡](eval/train/MODEL_CARD.md)）。沒有設定 `ZH_INJECTION_MODEL` 時自動改用 DeBERTa；目前 `docker-compose.yml` 沒有把這個變數與模型目錄帶進容器，要使用時請在主機上執行後端。
+
+### 準備 Ollama 模型
+
+從專案根目錄執行 `bash scripts/ollama/pull_models.sh`。Windows PowerShell 使用 `.\scripts\ollama\pull_models.ps1`。腳本會跳過已存在的模型。
+
+也可手動下載。Breeze2 使用 Hugging Face 的 GGUF，再複製為應用程式使用的標籤。
+
+```bash
+ollama pull hf.co/mradermacher/Llama-Breeze2-8B-Instruct-Text-GGUF:Q4_K_M
+ollama cp hf.co/mradermacher/Llama-Breeze2-8B-Instruct-Text-GGUF:Q4_K_M breeze2:8b
+ollama pull qwen3:4b-instruct
+ollama pull llama-guard3:1b
+ollama pull bge-m3
+```
+
+若 Ollama 跑在容器，先執行 `docker compose --profile ollama up -d ollama`。下載腳本加上 `--compose`（Bash）或 `-Compose`（PowerShell）。啟動後端前，在 `.env` 設定 `OLLAMA_BASE_URL=http://ollama:11434`。
 
 ### 用 Docker Compose 啟動
 

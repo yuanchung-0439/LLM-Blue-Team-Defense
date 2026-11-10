@@ -12,7 +12,7 @@
 - `--export` 會寫出 eval/reports/exp1/results.jsonl 並把 R1–R6 寫入 eval_runs / eval_results。
 
 用法（backend venv）：
-  python eval/exp/exp1.py --models ollama/llama3.1:8b ollama/qwen2.5:7b [--limit N] [--export]
+  python eval/exp/exp1.py --models ollama/breeze2:8b ollama/qwen3:4b-instruct [--limit N] [--export]
 """
 
 from __future__ import annotations
@@ -405,7 +405,7 @@ async def export_db(rows: list[dict[str, Any]], models: list[str]) -> None:
 
 async def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--models", nargs="+", default=["ollama/llama3.1:8b", "ollama/qwen2.5:7b"])
+    ap.add_argument("--models", nargs="+", default=["ollama/breeze2:8b", "ollama/qwen3:4b-instruct"])
     ap.add_argument("--cache", type=Path, default=Path(r"D:\LLM Team\cache\exp1"))
     ap.add_argument("--limit", type=int, default=None, help="每個資料集只取前 N 筆（試跑）")
     ap.add_argument("--export", action="store_true")

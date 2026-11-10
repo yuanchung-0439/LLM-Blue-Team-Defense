@@ -73,7 +73,7 @@ async def run(
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="產生 LLM 防禦閘道 Demo 背景流量")
     parser.add_argument("--base-url", default="http://localhost:8000")
-    parser.add_argument("--model", default="ollama/llama3.1:8b")
+    parser.add_argument("--model", default="ollama/breeze2:8b")
     parser.add_argument("--token", default=os.environ.get("BLUETEAM_TOKEN"))
     parser.add_argument("--seed", type=int)
     parser.add_argument("--count", type=int)

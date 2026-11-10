@@ -43,7 +43,7 @@ export function Eval() {
   const [selected, setSelected] = useState<string[]>([])
   const [name, setName] = useState("")
   const [policyVersion, setPolicyVersion] = useState("")
-  const [model, setModel] = useState("ollama/llama3.1:8b")
+  const [model, setModel] = useState("ollama/breeze2:8b")
   const [disabled, setDisabled] = useState("")
   const [error, setError] = useState("")
 
