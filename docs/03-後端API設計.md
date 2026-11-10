@@ -74,10 +74,14 @@ Response（通過）：OpenAI 標準格式，另加 `x_guard` 摘要
     "triggered": [
       {"guard": "dlp.pii", "action": "sanitize", "reasons": ["TW_ID_NUMBER"]}
     ],
-    "latency_ms": {"guards": 85, "llm": 1320, "total": 1410}
+    "latency_ms": {"guards": 85, "llm": 1320, "total": 1410},
+    "redacted_input": "我的身分證 <TW_ID_NUMBER>，想改掛號時間",
+    "redactions": [{"entity": "TW_ID_NUMBER", "start": 6, "end": 20}]
   }
 }
 ```
+
+`redacted_input` 是這一輪使用者訊息經過輸入端遮罩後的文字（Prompt 模板包裝之前），`redactions` 的位置對應這段文字，前端用來在對話泡泡標出被遮罩的片段。輸入在送進模型前就被擋下時，`redacted_input` 為 `null`、`redactions` 為空陣列。串流回應把 `x_guard` 放在第一個 chunk。
 
 防禦策略擋下對話時回 HTTP 200 與安全拒答，讓前端和 SDK 依一般對話回應處理。`finish_reason="content_filter"`，`x_guard.decision="block"`。
 限流時回 HTTP 429。
@@ -137,7 +141,13 @@ Response（通過）：OpenAI 標準格式，另加 `x_guard` 摘要
 | POST | `/api/v1/events/security/{id}/review` | 審核結果：`true_positive` / `false_positive` / `ignore`（誤判回饋會成為評測資料） |
 | GET | `/api/v1/audit-logs` | 管理操作稽核 |
 
-### 4.5 Dashboard
+### 4.5 System
+
+| Method | Path | 說明 |
+|---|---|---|
+| GET | `/api/v1/system/info` | 版本、預設模型、Judge 與輸出審查模型、Ollama 是否可連線與已安裝模型（analyst 以上）；Ollama 探測逾時 2 秒，連不上時 `ollama_reachable=false` |
+
+### 4.6 Dashboard
 
 | Method | Path | 說明 |
 |---|---|---|
@@ -147,7 +157,7 @@ Response（通過）：OpenAI 標準格式，另加 `x_guard` 摘要
 | GET | `/api/v1/dashboard/by-category` | 攻擊類別分佈 |
 | GET | `/api/v1/dashboard/top-users` | 高風險使用者 |
 
-### 4.6 Eval
+### 4.7 Eval
 
 | Method | Path | 說明 |
 |---|---|---|
@@ -158,7 +168,7 @@ Response（通過）：OpenAI 標準格式，另加 `x_guard` 摘要
 | GET | `/api/v1/eval/compare?run_ids=1,2,3` | 多次評測比較（消融、跨模型） |
 | GET | `/api/v1/eval/runs/{id}/export` | 匯出 CSV |
 
-### 4.7 Demo 與演練台串流
+### 4.8 Demo 與演練台串流
 
 演練台 SSE、一鍵連發、Demo 重置 / 預熱 / 背景流量等端點，見 [10 前端操作與展示規劃 §10](10-前端操作與展示規劃.md#10-展示端點與事件格式)。
 
