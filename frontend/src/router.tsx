@@ -6,6 +6,8 @@ import Dictionaries from "@/pages/Dictionaries"
 import { Eval } from "@/pages/Eval"
 import { EvalCompare } from "@/pages/EvalCompare"
 import { EvalRun } from "@/pages/EvalRun"
+import EventDetail from "@/pages/EventDetail"
+import Events from "@/pages/Events"
 import Login from "@/pages/Login"
 import Playground from "@/pages/Playground"
 import Policies from "@/pages/Policies"
@@ -49,7 +51,8 @@ export default function AppRouter() {
         <Route path="chat" element={<Placeholder title="受保護聊天" />} />
         <Route path="playground" element={<Playground />} />
         <Route path="dashboard" element={<Placeholder title="監控儀表板" />} />
-        <Route path="events/*" element={<Placeholder title="事件調查" />} />
+        <Route path="events" element={<Events />} />
+        <Route path="events/:requestId" element={<EventDetail />} />
         <Route path="review" element={<Placeholder title="待審佇列" />} />
         <Route path="policies" element={<Policies />} />
         <Route path="dictionaries" element={<Dictionaries />} />
