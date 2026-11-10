@@ -9,6 +9,7 @@ import { EvalRun } from "@/pages/EvalRun"
 import Login from "@/pages/Login"
 import Playground from "@/pages/Playground"
 import Policies from "@/pages/Policies"
+import Settings from "@/pages/Settings"
 import { homeForRole, useAuthStore } from "@/stores/auth"
 
 function ProtectedLayout() {
@@ -40,6 +41,11 @@ function IndexRedirect() {
   return <Navigate to={user ? homeForRole(user.role) : "/login"} replace />
 }
 
+function SettingsRoute() {
+  const role = useAuthStore((state) => state.user?.role)
+  return role === "admin" ? <Settings /> : <Navigate to={role ? homeForRole(role) : "/login"} replace />
+}
+
 export default function AppRouter() {
   return (
     <Routes>
@@ -57,7 +63,7 @@ export default function AppRouter() {
         <Route path="eval" element={<Eval />} />
         <Route path="eval/runs/:id" element={<EvalRun />} />
         <Route path="eval/compare" element={<EvalCompare />} />
-        <Route path="settings" element={<Placeholder title="系統設定" />} />
+        <Route path="settings" element={<SettingsRoute />} />
         <Route path="api-keys" element={<Placeholder title="API 金鑰" />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

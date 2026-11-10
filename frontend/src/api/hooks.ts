@@ -189,3 +189,14 @@ export function useAttackTemplates() {
       ).data,
   })
 }
+
+export function useLoadDemoSnapshot() {
+  return useMutation({
+    mutationFn: async (stepId: string) =>
+      (await apiClient.get<{
+        step_id: string
+        response: string
+        metadata: Record<string, unknown>
+      }>(`/api/v1/demo/snapshots/${encodeURIComponent(stepId)}`)).data,
+  })
+}

@@ -1,0 +1,109 @@
+.settings-page {
+  display: grid;
+  gap: 1rem;
+  max-width: 72rem;
+  margin: 0 auto;
+}
+
+.settings-page h1,
+.settings-panel h2,
+.settings-page h3,
+.settings-page h4 {
+  margin: 0;
+}
+
+.settings-page h1 { font-size: 1.75rem; }
+.settings-page h2 { font-size: 1.2rem; }
+.settings-page h3,
+.settings-page h4 { font-size: 1rem; }
+.settings-page p { margin: 0; color: var(--bt-muted); }
+.settings-page [role="alert"],
+.settings-status--error { color: var(--decision-block); }
+.settings-status--ready { color: var(--decision-allow); }
+
+.settings-panel,
+.settings-tool {
+  display: grid;
+  gap: 0.85rem;
+  align-content: start;
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid var(--bt-border);
+  border-radius: 0.55rem;
+  background: var(--bt-surface);
+}
+
+.settings-tools,
+.settings-details {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 0.85rem;
+}
+
+.settings-details { margin: 0; }
+.settings-details dt { color: var(--bt-muted); font-size: 0.85rem; }
+.settings-details dd { margin: 0.2rem 0 0; overflow-wrap: anywhere; }
+.settings-tool { background: var(--bt-surface-raised); }
+.settings-tool > button { justify-self: start; }
+
+.settings-models,
+.settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.settings-models { list-style: none; margin: 0; padding: 0; }
+.settings-models li {
+  padding: 0.25rem 0.55rem;
+  border: 1px solid var(--bt-border);
+  border-radius: 0.4rem;
+  overflow-wrap: anywhere;
+}
+
+.settings-page button:not([aria-label]),
+.settings-page input {
+  min-height: 2.35rem;
+  padding: 0.35rem 0.7rem;
+  border: 1px solid var(--bt-border);
+  border-radius: 0.4rem;
+  background: var(--bt-surface);
+  color: var(--bt-text);
+}
+
+.settings-page button { cursor: pointer; }
+.settings-page button:disabled { cursor: default; opacity: 0.6; }
+.settings-page button:not([aria-label]):not(:disabled):hover { border-color: var(--bt-primary); }
+.settings-page button.settings-danger:not([aria-label]) {
+  border-color: var(--decision-block);
+  color: var(--decision-block);
+}
+
+.settings-tool form label { display: block; margin-bottom: 0.35rem; }
+.settings-tool input { flex: 1 1 10rem; min-width: 0; }
+.settings-progress { display: grid; gap: 0.35rem; color: var(--bt-muted); }
+.settings-progress progress { width: 100%; accent-color: var(--bt-primary); }
+
+.settings-snapshot pre {
+  max-height: 15rem;
+  overflow: auto;
+  padding: 0.65rem;
+  border-radius: 0.4rem;
+  background: var(--bt-surface);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.settings-dialog {
+  max-width: min(28rem, calc(100% - 2rem));
+  padding: 1.25rem;
+  border: 1px solid var(--bt-border);
+  border-radius: 0.55rem;
+  background: var(--bt-surface-raised);
+  color: var(--bt-text);
+}
+
+.settings-dialog::backdrop { background: rgb(0 0 0 / 65%); }
+.settings-dialog p { margin: 0.65rem 0 1rem; }
+.settings-dialog .settings-actions { justify-content: flex-end; }
