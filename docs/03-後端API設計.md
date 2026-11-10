@@ -151,8 +151,8 @@ Response（通過）：OpenAI 標準格式，另加 `x_guard` 摘要
 
 | Method | Path | 說明 |
 |---|---|---|
-| GET | `/api/v1/dashboard/summary?range=24h` | 總請求、攔截率、平均延遲、成本 |
-| GET | `/api/v1/dashboard/timeseries?metric=blocked&interval=1h` | 時序 |
+| GET | `/api/v1/dashboard/summary?range=24h` | 總請求、攔截率、平均延遲、成本；`range` 可為 `1h`／`24h`／`7d`／`30d`／`90d` |
+| GET | `/api/v1/dashboard/timeseries?metric=blocked&interval=1h` | 時序；`interval` 可為 `5m`／`1h`／`1d`（儀表板 1h 範圍用 5 分鐘一格） |
 | GET | `/api/v1/dashboard/by-guard` | 各 Guard 觸發次數與平均延遲 |
 | GET | `/api/v1/dashboard/by-category` | 攻擊類別分佈 |
 | GET | `/api/v1/dashboard/top-users` | 高風險使用者 |
