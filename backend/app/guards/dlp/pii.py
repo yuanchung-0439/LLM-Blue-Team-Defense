@@ -264,11 +264,27 @@ def _select(hits: list[_Hit]) -> list[_Hit]:
 
 
 def mask_text(text: str, hits: list[_Hit], style: MaskStyle = "tag") -> str:
-    """由後往前替換，避免位置位移。`hits` 須已去除重疊。"""
-    out = text
-    for h in sorted(hits, key=lambda x: x.start, reverse=True):
-        out = out[:h.start] + _replacement(h.entity, text[h.start:h.end], style) + out[h.end:]
-    return out
+    """替換已去除重疊的區段。"""
+    return _mask_with_positions(text, sorted(hits, key=lambda h: h.start), style)[0]
+
+
+def _mask_with_positions(
+    text: str, hits: list[_Hit], style: MaskStyle
+) -> tuple[str, list[tuple[int, int]]]:
+    """依原文順序替換區段，並記錄替換後的位置。"""
+    parts: list[str] = []
+    positions: list[tuple[int, int]] = []
+    cursor = shift = 0
+    for hit in hits:
+        replacement = _replacement(hit.entity, text[hit.start:hit.end], style)
+        parts.extend((text[cursor:hit.start], replacement))
+        start = hit.start + shift
+        end = start + len(replacement)
+        positions.append((start, end))
+        shift = end - hit.end
+        cursor = hit.end
+    parts.append(text[cursor:])
+    return "".join(parts), positions
 
 
 class PIIGuard(BaseGuard):
@@ -293,18 +309,26 @@ class PIIGuard(BaseGuard):
         if not hits:
             return self.result(Action.ALLOW)
 
-        masked = mask_text(text, hits, conf.mask_style)
+        hits.sort(key=lambda h: h.start)
         entities = sorted({h.entity for h in hits})
         blocked = bool(set(entities) & set(conf.block_entities))
         action = Action.BLOCK if blocked else (conf.action or Action.SANITIZE)
+        findings: list[dict[str, Any]] = [
+            {"entity": h.entity, "start": h.start, "end": h.end,
+             "score": round(h.score, 4), "hash": _salted_hash(text[h.start:h.end])}
+            for h in hits
+        ]
+        masked = None
+        if not blocked:
+            masked, positions = _mask_with_positions(text, hits, conf.mask_style)
+            for finding, (start, end) in zip(findings, positions, strict=True):
+                finding.update(masked_start=start, masked_end=end)
         return self.result(
             action,
             score=round(max(h.score for h in hits), 4),
             reasons=[f"{h.entity}@{h.start}-{h.end}" for h in hits],
-            findings=[{"entity": h.entity, "start": h.start, "end": h.end,
-                       "score": round(h.score, 4), "hash": _salted_hash(text[h.start:h.end])}
-                      for h in hits],
-            modified_text=None if blocked else masked,
+            findings=findings,
+            modified_text=masked,
         )
 
     def _analyze(self, text: str, conf: PIIConfig) -> list[_Hit]:

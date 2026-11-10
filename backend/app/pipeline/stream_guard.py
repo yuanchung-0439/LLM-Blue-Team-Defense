@@ -17,7 +17,7 @@ from app.guards.base import Action, BaseGuard, Stage
 from app.pipeline.context import GuardContext
 from app.pipeline.decision import Decision
 from app.pipeline.executor import Pipeline, PipelinePolicy
-from app.schemas.openai import ChatChunk, ChunkChoice, ChunkDelta
+from app.schemas.openai import ChatChunk, ChunkChoice, ChunkDelta, summarize_guard_context
 
 __all__ = [
     "FINAL_ONLY_GUARDS", "REFUSAL", "SentenceBuffer", "guarded_stream", "refusal_stream", "sse",
@@ -103,7 +103,9 @@ class _SentenceChecker:
 
 async def refusal_stream(ctx: GuardContext, model: str) -> AsyncIterator[str]:
     """輸入層已擋下時的串流拒答（不呼叫 LLM）。"""
-    yield sse(_chunk(ctx, model, ChunkDelta(role="assistant")))
+    first = _chunk(ctx, model, ChunkDelta(role="assistant"))
+    first.x_guard = summarize_guard_context(ctx, forced_decision=Action.BLOCK)
+    yield sse(first)
     yield sse(_chunk(ctx, model, ChunkDelta(content=REFUSAL, refusal=REFUSAL),
                      finish="content_filter"))
     yield "data: [DONE]\n\n"
@@ -130,7 +132,9 @@ async def guarded_stream(
                          finish="content_filter"))
         yield "data: [DONE]\n\n"
 
-    yield sse(_chunk(ctx, model, ChunkDelta(role="assistant")))
+    first = _chunk(ctx, model, ChunkDelta(role="assistant"))
+    first.x_guard = summarize_guard_context(ctx)
+    yield sse(first)
     try:
         async for raw_chunk in llm_stream:
             usage = _chunk_usage(raw_chunk) or usage
