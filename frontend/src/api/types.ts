@@ -1,8 +1,8 @@
 export type Role = "admin" | "analyst" | "user"
 export type Decision = "allow" | "sanitize" | "flag" | "block"
-export type DashboardRange = "24h" | "7d" | "30d" | "90d"
+export type DashboardRange = "1h" | "24h" | "7d" | "30d" | "90d"
 export type DashboardMetric = "requests" | "blocked" | "latency" | "cost"
-export type DashboardInterval = "1h" | "1d"
+export type DashboardInterval = "5m" | "1h" | "1d"
 
 export interface TokenResponse {
   access_token: string

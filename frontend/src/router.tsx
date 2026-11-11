@@ -2,6 +2,7 @@ import { useEffect } from "react"
 import { Navigate, Route, Routes, useLocation } from "react-router-dom"
 
 import { AppLayout } from "@/layouts/AppLayout"
+import Dashboard from "@/pages/Dashboard"
 import Dictionaries from "@/pages/Dictionaries"
 import { Eval } from "@/pages/Eval"
 import { EvalCompare } from "@/pages/EvalCompare"
@@ -48,7 +49,7 @@ export default function AppRouter() {
         <Route index element={<IndexRedirect />} />
         <Route path="chat" element={<Placeholder title="受保護聊天" />} />
         <Route path="playground" element={<Playground />} />
-        <Route path="dashboard" element={<Placeholder title="監控儀表板" />} />
+        <Route path="dashboard" element={<Dashboard />} />
         <Route path="events/*" element={<Placeholder title="事件調查" />} />
         <Route path="review" element={<Placeholder title="待審佇列" />} />
         <Route path="policies" element={<Policies />} />
