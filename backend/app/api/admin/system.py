@@ -58,6 +58,6 @@ async def _ollama_models() -> list[str] | None:
     for model in models:
         if isinstance(model, dict):
             name = model.get("name") or model.get("model")
-            if isinstance(name, str) and name:
+            if isinstance(name, str) and name and name not in names:
                 names.append(name)
     return names
