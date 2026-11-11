@@ -63,3 +63,17 @@ def test_system_info_reports_models(
         "ollama_reachable": reachable,
         "ollama_models": ["test-chat", "test-judge"] if reachable else [],
     }
+
+
+@pytest.mark.parametrize("role", ["admin"])
+def test_system_info_deduplicates_model_names(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # 同一標籤可能對應多份本機清單項目，前端以名稱當 key，回傳前要去重。
+    async def fake_get(self: httpx.AsyncClient, url: str, **kwargs: object) -> httpx.Response:
+        return httpx.Response(200, request=httpx.Request("GET", url), json={"models": [
+            {"name": "test-chat"}, {"name": "test-judge"}, {"name": "test-chat"},
+        ]})
+
+    monkeypatch.setattr(httpx.AsyncClient, "get", fake_get)
+    assert client.get("/api/v1/system/info").json()["ollama_models"] == ["test-chat", "test-judge"]
