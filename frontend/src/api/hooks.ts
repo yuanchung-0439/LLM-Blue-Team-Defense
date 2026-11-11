@@ -91,6 +91,7 @@ export function useDashboardTimeseries(
   metric: DashboardMetric,
   interval: DashboardInterval,
   range: DashboardRange,
+  refetchInterval?: number,
 ) {
   return useQuery({
     queryKey: ["dashboard", "timeseries", metric, interval, range],
@@ -98,6 +99,7 @@ export function useDashboardTimeseries(
       (await apiClient.get<TimeseriesPoint[]>("/api/v1/dashboard/timeseries", {
         params: { metric, interval, range },
       })).data,
+    refetchInterval,
   })
 }
 
@@ -106,6 +108,7 @@ export function useDashboardByGuard(range: DashboardRange) {
     queryKey: ["dashboard", "by-guard", range],
     queryFn: async () =>
       (await apiClient.get<GuardMetric[]>("/api/v1/dashboard/by-guard", { params: { range } })).data,
+    refetchInterval: ({ state }) => (state.status === "error" ? 30_000 : false),
   })
 }
 
@@ -115,6 +118,7 @@ export function useDashboardByCategory(range: DashboardRange) {
     queryFn: async () =>
       (await apiClient.get<CategoryMetric[]>("/api/v1/dashboard/by-category", { params: { range } }))
         .data,
+    refetchInterval: ({ state }) => (state.status === "error" ? 30_000 : false),
   })
 }
 
@@ -124,6 +128,7 @@ export function useDashboardTopUsers(range: DashboardRange, limit: number) {
     queryFn: async () =>
       (await apiClient.get<TopUserMetric[]>("/api/v1/dashboard/top-users", { params: { range, limit } }))
         .data,
+    refetchInterval: ({ state }) => (state.status === "error" ? 30_000 : false),
   })
 }
 

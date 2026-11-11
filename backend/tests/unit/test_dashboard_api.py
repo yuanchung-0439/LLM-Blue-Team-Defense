@@ -6,8 +6,9 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
+from sqlalchemy.dialects import postgresql
 
-from app.api.admin.dashboard import _range_start, dashboard_summary
+from app.api.admin.dashboard import _bucket, _range_start, dashboard_summary
 
 
 class FakeResult:
@@ -30,6 +31,7 @@ class FakeSession:
 def test_range_start_uses_exact_duration() -> None:
     now = datetime(2026, 10, 21, 12, tzinfo=UTC)
 
+    assert _range_start("1h", now) == now - timedelta(hours=1)
     assert _range_start("24h", now) == now - timedelta(hours=24)
     assert _range_start("7d", now) == now - timedelta(days=7)
     assert _range_start("30d", now) == now - timedelta(days=30)
@@ -64,3 +66,10 @@ async def test_empty_summary_avoids_division_by_zero() -> None:
     assert result.block_rate == 0
     assert result.average_latency_ms == 0
     assert result.total_cost_usd == 0
+
+
+def test_bucket_supports_five_minute_interval() -> None:
+    # Demo 現場的流量只有幾分鐘，1 小時範圍以 5 分鐘為一格。
+    sql = str(_bucket("5m").compile(dialect=postgresql.dialect()))
+    assert "date_bin" in sql
+    assert "date_trunc" in str(_bucket("1h").compile(dialect=postgresql.dialect()))

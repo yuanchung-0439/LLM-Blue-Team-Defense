@@ -7,7 +7,7 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
-from sqlalchemy import ColumnElement, case, func, select
+from sqlalchemy import ColumnElement, case, func, literal, select, text
 
 from app.core.deps import Session, require_role
 from app.db.models import GuardResult as DBGuardResult
@@ -18,7 +18,8 @@ __all__ = ["router"]
 
 router = APIRouter(prefix="/api/v1/dashboard", tags=["dashboard"])
 DashboardUser = Annotated[User, Depends(require_role("admin", "analyst"))]
-RangeValue = Literal["24h", "7d", "30d", "90d"]
+RangeValue = Literal["1h", "24h", "7d", "30d", "90d"]
+IntervalValue = Literal["5m", "1h", "1d"]
 
 
 class SummaryResponse(BaseModel):
@@ -96,10 +97,10 @@ async def dashboard_timeseries(
     session: Session,
     current_user: DashboardUser,
     metric: Literal["requests", "blocked", "latency", "cost"] = "blocked",
-    interval: Literal["1h", "1d"] = "1h",
+    interval: IntervalValue = "1h",
     range_value: Annotated[RangeValue, Query(alias="range")] = "24h",
 ) -> list[TimeseriesPoint]:
-    bucket = func.date_trunc("hour" if interval == "1h" else "day", GatewayRequest.created_at)
+    bucket = _bucket(interval)
     value: ColumnElement[Any]
     if metric == "requests":
         value = func.count(GatewayRequest.id)
@@ -228,9 +229,21 @@ async def dashboard_top_users(
     ]
 
 
+def _bucket(interval: IntervalValue) -> ColumnElement[Any]:
+    """時間序列的分桶；5 分鐘用 date_bin 對齊整點後每 5 分鐘一格。"""
+    if interval == "5m":
+        return func.date_bin(
+            text("interval '5 minutes'"),
+            GatewayRequest.created_at,
+            literal(datetime(2000, 1, 1, tzinfo=UTC)),
+        )
+    return func.date_trunc("hour" if interval == "1h" else "day", GatewayRequest.created_at)
+
+
 def _range_start(value: RangeValue, now: datetime | None = None) -> datetime:
     current = now or datetime.now(UTC)
     durations = {
+        "1h": timedelta(hours=1),
         "24h": timedelta(hours=24),
         "7d": timedelta(days=7),
         "30d": timedelta(days=30),

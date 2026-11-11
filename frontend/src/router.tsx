@@ -3,6 +3,7 @@ import { Navigate, Route, Routes, useLocation } from "react-router-dom"
 
 import { AppLayout } from "@/layouts/AppLayout"
 import Chat from "@/pages/Chat"
+import Dashboard from "@/pages/Dashboard"
 import Dictionaries from "@/pages/Dictionaries"
 import { Eval } from "@/pages/Eval"
 import { EvalCompare } from "@/pages/EvalCompare"
@@ -49,7 +50,7 @@ export default function AppRouter() {
         <Route index element={<IndexRedirect />} />
         <Route path="chat" element={<Chat />} />
         <Route path="playground" element={<Playground />} />
-        <Route path="dashboard" element={<Placeholder title="監控儀表板" />} />
+        <Route path="dashboard" element={<Dashboard />} />
         <Route path="events/*" element={<Placeholder title="事件調查" />} />
         <Route path="review" element={<Placeholder title="待審佇列" />} />
         <Route path="policies" element={<Policies />} />
