@@ -255,3 +255,14 @@ def test_guard_overhead_per_sentence_is_small(
 
     assert finish_of(events) == "stop" and text_of(events) == "".join(parts)
     assert elapsed < 300 + 200  # 含 TestClient / 稽核排程本身的開銷
+
+
+def test_stream_strips_echoed_delimiters(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    llm = FakeStream(["<user_", "output>週一至週五", "上午開診。</user_output>"])
+    monkeypatch.setattr(llm_client, "chat", llm)
+
+    _, events = stream_post(client)
+
+    assert text_of(events) == "週一至週五上午開診。"

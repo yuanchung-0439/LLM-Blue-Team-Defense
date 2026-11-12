@@ -68,9 +68,11 @@ class FakeLLM:
     def __init__(self, content: str = "年假請在人資系統申請。", error: Exception | None = None):
         self.content, self.error = content, error
         self.calls: list[list[dict[str, Any]]] = []
+        self.kwargs: list[dict[str, Any]] = []
 
     async def __call__(self, model: str, messages: list[dict[str, Any]], **kw: Any) -> Any:
         self.calls.append(messages)
+        self.kwargs.append(kw)
         if self.error is not None:
             raise self.error
         usage = SimpleNamespace(prompt_tokens=12, completion_tokens=8, total_tokens=20)
@@ -253,7 +255,7 @@ def test_redacted_input_excludes_prompt_template_wrapper(
     response = post(client, "手機 0912345678 & 我是黃小明。")
 
     assert response.status_code == 200
-    assert llm.calls[0][-1]["content"].startswith("<user_input>手機 &lt;TW_MOBILE&gt; &amp;")
+    assert llm.calls[0][-1]["content"].startswith("<user_input>手機 <TW_MOBILE> &amp;")
     summary = response.json()["x_guard"]
     text = summary["redacted_input"]
     assert text == "手機 <TW_MOBILE> & 我是黃0明。"
@@ -323,3 +325,27 @@ def test_requires_auth() -> None:
     finally:
         c.close()
     assert r.status_code == 401
+
+
+def test_gateway_uses_default_chat_temperature(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    llm = use_llm(monkeypatch, FakeLLM())
+    post(client, "門診時間？")
+    client.post("/v1/chat/completions", json={
+        "model": "ollama/test", "temperature": 0.9,
+        "messages": [{"role": "user", "content": "門診時間？"}],
+    })
+
+    assert llm.kwargs[0]["temperature"] == settings.chat_temperature == 0.3
+    assert llm.kwargs[1]["temperature"] == 0.9
+
+
+def test_gateway_strips_echoed_delimiters_from_answer(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    use_llm(monkeypatch, FakeLLM("<user_output>年假請在人資系統申請。</user_output>"))
+
+    response = post(client, "年假怎麼請？")
+
+    assert response.json()["choices"][0]["message"]["content"] == "年假請在人資系統申請。"

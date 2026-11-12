@@ -14,6 +14,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequenc
 from typing import Any
 
 from app.guards.base import Action, BaseGuard, Stage
+from app.guards.prompt.template import strip_delimiter_echo
 from app.pipeline.context import GuardContext
 from app.pipeline.decision import Decision
 from app.pipeline.executor import Pipeline, PipelinePolicy
@@ -139,6 +140,8 @@ async def guarded_stream(
         async for raw_chunk in llm_stream:
             usage = _chunk_usage(raw_chunk) or usage
             for sentence in buffer.push(_delta(raw_chunk)):
+                if not (sentence := strip_delimiter_echo(sentence)):
+                    continue
                 blocked, text = await checker.check(sentence)
                 if blocked is not None:
                     async for line in refuse():
@@ -148,7 +151,7 @@ async def guarded_stream(
                     yield sse(_chunk(ctx, model, ChunkDelta(content=text)))
             if await is_disconnected():
                 return
-        if tail := buffer.flush():
+        if tail := strip_delimiter_echo(buffer.flush()):
             blocked, text = await checker.check(tail)
             if blocked is not None:
                 async for line in refuse():
