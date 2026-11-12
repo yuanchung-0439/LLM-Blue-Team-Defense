@@ -13,6 +13,7 @@ from spacy.util import is_package
 from app.core.config import settings
 from app.guards.dlp.context_boost import boost_score
 from app.guards.dlp.pii import (
+    MIN_PERSON_CHARS,
     PIIConfig,
     _builtin_zh,
     _Hit,
@@ -45,6 +46,8 @@ def _redact(text: str) -> str:
         if _MASK_BOUNDARY in analysis_text[result.start:result.end]:
             continue
         entity = result.entity_type
+        if entity == "PERSON" and result.end - result.start < MIN_PERSON_CHARS:
+            continue
         score = boost_score(
             result.score, analysis_text, result.start, result.end, entity, context
         )
