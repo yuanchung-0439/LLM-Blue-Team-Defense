@@ -27,9 +27,11 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import aliased
 
+from app.core.config import settings
 from app.core.deps import AuthenticatedCaller, Session, get_caller
 from app.db.models import PolicyVersion, Tenant
 from app.guards.base import Action, BaseGuard, GuardResult, Stage
+from app.guards.prompt.template import strip_delimiter_echo
 from app.guards.runtime.risk import RiskTracker
 from app.pipeline.context import GuardContext, build_context
 from app.pipeline.decision import Decision, aggregate
@@ -227,7 +229,7 @@ async def chat_completions(
             _stream_body(ctx, resp, request, guards, body.model, t0, t_llm,
                          caller.api_key_id),
             media_type=_SSE, headers={"X-Request-ID": ctx.request_id})
-    ctx.llm_output = _content(resp)
+    ctx.llm_output = strip_delimiter_echo(_content(resp))
     ctx.usage = {**_usage(resp), "latency_ms": round((time.perf_counter() - t_llm) * 1000)}
 
     out = await pipe.run_output(ctx)
@@ -305,7 +307,9 @@ def _client_ip(request: Request) -> str | None:
 
 
 def _llm_kwargs(body: ChatRequest) -> dict[str, Any]:
-    return {k: v for k in _PASSTHROUGH if (v := getattr(body, k)) is not None}
+    kwargs = {k: v for k in _PASSTHROUGH if (v := getattr(body, k)) is not None}
+    kwargs.setdefault("temperature", settings.chat_temperature)
+    return kwargs
 
 
 def _content(resp: Any) -> str:
