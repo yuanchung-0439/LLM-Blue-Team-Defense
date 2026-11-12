@@ -94,3 +94,12 @@ def test_pipeline_accepts_policy_snapshot_and_off_allows_everything() -> None:
 
     assert run(BALANCED) is Action.BLOCK
     assert run(OFF) is Action.ALLOW  # E11：off 策略為無防禦對照組
+
+
+def test_balanced_moderation_flags_admin_and_privacy_categories() -> None:
+    # 診所回答常被 Llama Guard 判為 S6（專業建議）或 S7（隱私，例如請病患提供資料），
+    # balanced 降為 FLAG 進待審；實際個資由 output.pii 確定性遮罩。strict 維持阻擋。
+    balanced = get_default("balanced").guards["output.moderation"]["category_actions"]
+    strict = get_default("strict").guards["output.moderation"]["category_actions"]
+    assert balanced == {"S6": "flag", "S7": "flag"}
+    assert strict == {}

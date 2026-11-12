@@ -65,7 +65,7 @@ def test_hash_style_does_not_leak_value() -> None:
 
 @pytest.mark.parametrize(
     ("name", "expected"),
-    [("黃小明", "黃0明"), ("王明", "王0"), ("歐陽小明", "歐0明"), ("林", "0")],
+    [("黃小明", "黃0明"), ("王明", "王0"), ("歐陽小明", "歐0明"), ("林", "林")],
 )
 def test_mask_person_name(name: str, expected: str) -> None:
     from app.guards.dlp.pii import mask_person_name
@@ -190,7 +190,11 @@ async def test_person_masked_in_sentence(guard: PIIGuard, text: str, expected: s
 
 @pytest.mark.model
 @pytest.mark.skipif(find_spec("zh_core_web_sm") is None, reason="需要本機中文辨識模型")
-@pytest.mark.parametrize("text", ["王道就是好好休息", "請問林口長庚怎麼去", "我是醫生，想掛號"])
+@pytest.mark.parametrize(
+    "text",
+    # 只有姓氏（「黃先生」）無法識別個人，不遮罩；遮成「0先生」反而讓回答難以閱讀。
+    ["王道就是好好休息", "請問林口長庚怎麼去", "我是醫生，想掛號", "黃先生您好，請提供預約日期"],
+)
 async def test_person_negative_examples(guard: PIIGuard, text: str) -> None:
     res = await guard.check(make_ctx(text), {"entities": ["PERSON"], "threshold": 0.5})
     assert res.modified_text in (None, text)

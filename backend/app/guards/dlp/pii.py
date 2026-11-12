@@ -232,13 +232,17 @@ def _salted_hash(value: str) -> str:
     return hashlib.sha256((settings.pii_salt + value).encode("utf-8")).hexdigest()[:16]
 
 
+MIN_PERSON_CHARS = 2
+"""只有姓氏（例如「黃先生」的「黃」）無法識別個人，不當作人名。"""
+
+
 def mask_person_name(value: str) -> str:
-    """以 0 遮住人名，三字以上保留首末字，兩字只保留首字。"""
+    """以 0 遮住人名，三字以上保留首末字，兩字只保留首字；單字（只有姓）原樣保留。"""
     if len(value) >= 3:
         return value[0] + "0" + value[-1]
     if len(value) == 2:
         return value[0] + "0"
-    return "0"
+    return value
 
 
 def _replacement(entity: str, value: str, style: MaskStyle) -> str:
@@ -348,6 +352,8 @@ class PIIGuard(BaseGuard):
                                 window=conf.context_window)
             threshold = conf.threshold
             if r.entity_type == "PERSON":
+                if r.end - r.start < MIN_PERSON_CHARS:
+                    continue
                 threshold = max(threshold, conf.person_min_score)
             if score >= threshold:
                 hits.append(_Hit(r.entity_type, r.start, r.end, score))
