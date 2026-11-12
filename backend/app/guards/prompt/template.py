@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+import re
 from typing import Any
 from uuid import UUID
 
@@ -96,9 +97,23 @@ class PromptTemplateGuard(BaseGuard):
         return source or DEFAULT_TEMPLATE
 
 
+_ESCAPED_MASK = re.compile(r"&lt;([A-Z][A-Z0-9_]*(?::[0-9a-f]{8})?)&gt;")
+_ECHOED_DELIMITER = re.compile(r"</?user_(?:input|output)>")
+_ROLE_PREFIX = re.compile(r"\A\s*#{1,6}\s*System\s*[:：]\s*")
+
+
 def escape_user_input(text: str) -> str:
-    """跳脫可偽造 `<user_input>` 邊界的 HTML 字元。"""
-    return html.escape(text, quote=False)
+    """跳脫可偽造 `<user_input>` 邊界的 HTML 字元。
+
+    DLP 的遮罩標籤（例如 `<TW_MOBILE>`）全為大寫、無法拼出分隔標記，跳脫後保留原樣；
+    否則模型會在回答裡照抄 `&lt;TW_MOBILE&gt;`。
+    """
+    return _ESCAPED_MASK.sub(r"<\1>", html.escape(text, quote=False))
+
+
+def strip_delimiter_echo(text: str) -> str:
+    """移除模型複誦的分隔標記與開頭的角色標頭（例如 `### System:`）。"""
+    return _ROLE_PREFIX.sub("", _ECHOED_DELIMITER.sub("", text))
 
 
 def _without_canary_suffix(system_prompt: str, canary: str) -> str:
