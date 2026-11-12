@@ -36,6 +36,8 @@ DEFAULT_SYSTEM_PROMPT = (
 )
 """Demo 情境（診所客服）的預設 system prompt；Prompt 模板會再包上隔離說明與 canary。"""
 
+TEMPLATE_GUARD = "prompt.template"
+
 EmitHook = Callable[[GuardResult], Awaitable[None] | None]
 """每產生一筆 GuardResult 就呼叫一次；演練台 SSE 用（可為同步或非同步函式）。"""
 
@@ -95,6 +97,20 @@ class GuardContext(BaseModel):
             if rev.stage is Stage.INPUT:
                 return rev.text
         return self.original_text
+
+    @property
+    def content_revisions(self) -> list[TextRevision]:
+        """套用 Prompt 模板之前的改寫；模板的標記與重申句是給模型看的結構。"""
+        for i, rev in enumerate(self.revisions):
+            if rev.guard == TEMPLATE_GUARD:
+                return self.revisions[:i]
+        return list(self.revisions)
+
+    @property
+    def content_text(self) -> str:
+        """使用者這一輪的內容（已遮罩、未套模板），用於回傳給使用者與寫入稽核。"""
+        revisions = self.content_revisions
+        return revisions[-1].text if revisions else self.original_text
 
     def set_current_text(self, stage: Stage, text: str, guard: str | None = None) -> None:
         """由 Pipeline 在某 Guard 回傳 `modified_text` 後呼叫；內容沒變時不記錄。"""
