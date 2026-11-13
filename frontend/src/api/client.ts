@@ -24,7 +24,7 @@ export function createApiClient(options: ClientOptions = {}): AxiosInstance {
   const getToken = options.getToken ?? storedToken
   client.interceptors.request.use((config) => {
     const token = getToken()
-    if (token) {
+    if (token && !config.headers.has("Authorization")) {
       config.headers.set("Authorization", `Bearer ${token}`)
     }
     return config
@@ -32,7 +32,11 @@ export function createApiClient(options: ClientOptions = {}): AxiosInstance {
   client.interceptors.response.use(
     (response) => response,
     (error: unknown) => {
-      if (axios.isAxiosError(error) && error.response?.status === 401) {
+      const token = storedToken()
+      if (
+        token && axios.isAxiosError(error) && error.response?.status === 401
+        && error.config?.headers.get("Authorization") === `Bearer ${token}`
+      ) {
         window.localStorage.removeItem(AUTH_TOKEN_KEY)
         window.dispatchEvent(new CustomEvent(UNAUTHORIZED_EVENT))
       }

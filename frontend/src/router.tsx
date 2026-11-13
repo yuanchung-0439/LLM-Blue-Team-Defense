@@ -1,5 +1,5 @@
 import { useEffect } from "react"
-import { Navigate, Route, Routes, useLocation } from "react-router-dom"
+import { Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom"
 
 import { AppLayout } from "@/layouts/AppLayout"
 import Chat from "@/pages/Chat"
@@ -33,7 +33,7 @@ function ProtectedLayout() {
   if (!token || !user) {
     return <Navigate to="/login" replace state={{ from: location.pathname }} />
   }
-  return <AppLayout />
+  return <AppLayout key={user.id} />
 }
 
 function Placeholder({ title }: { title: string }) {
@@ -50,6 +50,11 @@ function SettingsRoute() {
   return role === "admin" ? <Settings /> : <Navigate to={role ? homeForRole(role) : "/login"} replace />
 }
 
+function MonitoringRoute() {
+  const role = useAuthStore((state) => state.user?.role)
+  return role === "admin" || role === "analyst" ? <Outlet /> : <Navigate to="/chat" replace />
+}
+
 export default function AppRouter() {
   return (
     <Routes>
@@ -58,9 +63,11 @@ export default function AppRouter() {
         <Route index element={<IndexRedirect />} />
         <Route path="chat" element={<Chat />} />
         <Route path="playground" element={<Playground />} />
-        <Route path="dashboard" element={<Dashboard />} />
-        <Route path="events" element={<Events />} />
-        <Route path="events/:requestId" element={<EventDetail />} />
+        <Route element={<MonitoringRoute />}>
+          <Route path="dashboard" element={<Dashboard />} />
+          <Route path="events" element={<Events />} />
+          <Route path="events/:requestId" element={<EventDetail />} />
+        </Route>
         <Route path="review" element={<Placeholder title="待審佇列" />} />
         <Route path="policies" element={<Policies />} />
         <Route path="dictionaries" element={<Dictionaries />} />
