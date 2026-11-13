@@ -46,7 +46,7 @@ Request（與 OpenAI 相同，另加可選 `x_guard` 擴充欄位）
 
 ```json
 {
-  "model": "llama3.1:8b",
+  "model": "ollama/breeze2:8b",
   "messages": [
     {"role": "user", "content": "我的身分證是 A123456789，幫我查訂單"}
   ],
