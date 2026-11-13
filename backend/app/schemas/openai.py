@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.guards.base import Action, Stage
 
 if TYPE_CHECKING:
-    from app.pipeline.context import GuardContext, TextRevision
+    from app.pipeline.context import GuardContext
 
 __all__ = [
     "ChatChunk",
@@ -205,30 +205,13 @@ def summarize_guard_context(
         policy_version=_policy_version(ctx.policy),
         triggered=triggered,
         latency_ms=GuardLatency(guards=guard_ms, total=guard_ms),
-        redacted_input=None if input_blocked else _user_visible_input(ctx),
+        redacted_input=None if input_blocked else ctx.content_text,
         redactions=[] if input_blocked else _input_redactions(ctx),
     )
 
 
-_TEMPLATE_GUARD = "prompt.template"
-
-
-def _content_revisions(ctx: GuardContext) -> list[TextRevision]:
-    """套用 Prompt 模板之前的改寫；模板包裝與跳脫是給模型看的結構，不回傳給使用者。"""
-    revisions = list(ctx.revisions)
-    for i, revision in enumerate(revisions):
-        if revision.guard == _TEMPLATE_GUARD:
-            return revisions[:i]
-    return revisions
-
-
-def _user_visible_input(ctx: GuardContext) -> str:
-    revisions = _content_revisions(ctx)
-    return revisions[-1].text if revisions else ctx.original_text
-
-
 def _input_redactions(ctx: GuardContext) -> list[RedactionSpan]:
-    revisions = _content_revisions(ctx)
+    revisions = ctx.content_revisions
     index = next(
         (i for i in reversed(range(len(revisions))) if revisions[i].guard == "dlp.pii"),
         None,

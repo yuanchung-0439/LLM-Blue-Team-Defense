@@ -223,3 +223,23 @@ async def test_output_stores_masked_text(
     row = await audit_session.get(Request, ctx.request_id)
     assert row is not None and row.decision == ("block" if blocked else "allow")
     assert row.output_redacted == "聯絡電話 <TW_MOBILE>"
+
+
+async def test_audit_stores_text_before_prompt_template() -> None:
+    # 稽核與事件詳情顯示使用者實際送出的（遮罩後）內容，不含 Prompt 模板的標記與重申句。
+    ctx = GuardContext(
+        request_id="req_audit_template", tenant_id=str(uuid4()), user_id=str(uuid4()),
+        messages=[{"role": "user", "content": "手機 0912345678"}],
+        original_text="手機 0912345678",
+        policy=SimpleNamespace(version=1, id=None),
+    )
+    ctx.set_current_text(Stage.DLP, "手機 <TW_MOBILE>", guard="dlp.pii")
+    ctx.set_current_text(Stage.PROMPT, "<user_input>手機 <TW_MOBILE></user_input>\n重申",
+                         guard="prompt.template")
+    session = CaptureSession()
+
+    await persist(ctx, session=session)  # type: ignore[arg-type]
+
+    request: Any = session.rows[0]
+    assert request.input_redacted == "手機 <TW_MOBILE>"
+    assert ctx.content_text == "手機 <TW_MOBILE>"
