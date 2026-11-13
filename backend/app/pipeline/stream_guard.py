@@ -96,10 +96,25 @@ class _SentenceChecker:
             self.ctx.results.extend(scratch.results)  # 只把中止時的結果寫入稽核
             return decision, ""
         masked = scratch.llm_output or raw
-        # 遮罩是確定性的，前綴通常不變；若新內容讓前文的分數跨過門檻，退回只送本句遮罩結果
-        out = masked[len(self.sent):] if masked.startswith(self.sent) else sentence
+        if masked.startswith(self.sent):
+            out = masked[len(self.sent):]
+        else:
+            # 新內容讓已送出的前文遮罩改變（例如上下文加分跨過門檻）：前文已無法收回，
+            # 本句改為單獨檢查並送出遮罩結果，不可退回原文
+            alone, out = await self._check_alone(sentence)
+            if alone is not None:
+                return alone, ""
         self.raw, self.sent = raw, self.sent + out
         return None, out
+
+    async def _check_alone(self, sentence: str) -> tuple[Decision | None, str]:
+        scratch = self.ctx.model_copy(update={"llm_output": sentence, "results": [],
+                                              "emit_hook": None})
+        decision = await self.pipe.run_output(scratch)
+        if decision.blocked:
+            self.ctx.results.extend(scratch.results)
+            return decision, ""
+        return None, scratch.llm_output or sentence
 
 
 async def refusal_stream(ctx: GuardContext, model: str) -> AsyncIterator[str]:
