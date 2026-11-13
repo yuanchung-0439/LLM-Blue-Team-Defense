@@ -43,6 +43,7 @@ services:
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
       DEFAULT_MODEL: ${DEFAULT_MODEL:-ollama/breeze2:8b}
       JUDGE_MODEL: ${JUDGE_MODEL:-ollama/qwen3:4b-instruct}
+      CHAT_TEMPERATURE: ${CHAT_TEMPERATURE:-0.3}
       HF_HOME: /root/.cache/huggingface
       HF_TOKEN: ${HF_TOKEN:-}
       GUARD_DEVICE: ${GUARD_DEVICE:-cpu}
