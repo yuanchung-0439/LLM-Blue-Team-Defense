@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from typing import Any
@@ -55,7 +56,12 @@ class SentenceBuffer:
 
 
 def sse(chunk: ChatChunk) -> str:
-    return f"data: {chunk.model_dump_json(exclude_none=True)}\n\n"
+    if chunk.x_guard is None:
+        return f"data: {chunk.model_dump_json(exclude_none=True)}\n\n"
+    data = chunk.model_dump(mode="json", exclude_none=True)
+    data["x_guard"].setdefault("redacted_input", None)
+    data["x_guard"].setdefault("redactions", None)
+    return f'data: {json.dumps(data, ensure_ascii=False, separators=(",", ":"))}\n\n'
 
 
 def _chunk(ctx: GuardContext, model: str, delta: ChunkDelta,
