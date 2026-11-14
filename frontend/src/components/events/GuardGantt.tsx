@@ -20,8 +20,8 @@ export function GuardGantt({ results }: { results: GuardResultResponse[] }) {
   const formatMs = (ms: number) => `${Number(ms.toFixed(2))} ms`
 
   return (
-    <section className="events-panel" aria-label="Guard 甘特圖">
-      <h2>Guard 甘特圖</h2>
+    <section className="card events-panel" aria-label="Guard 甘特圖">
+      <h2 className="section-title">Guard 甘特圖</h2>
       {rows.length ? (
         <div className="events-scroll">
           <div className="guard-gantt">

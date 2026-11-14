@@ -3,6 +3,7 @@ import { type FormEvent, useState } from "react"
 import { useNavigate } from "react-router-dom"
 
 import type { Role } from "@/api/types"
+import { PageHeader } from "@/components/layout/PageHeader"
 import { homeForRole, useAuthStore } from "@/stores/auth"
 import "@/styles/theme.css"
 import "@/styles/login.css"
@@ -51,9 +52,9 @@ export default function Login() {
   return (
     <main className="login-page">
       <section className="login-intro" aria-labelledby="login-title">
-        <div className="login-brand"><ShieldCheck size={26} aria-hidden="true" /> LLM Blue Team Defense</div>
-        <p className="login-kicker">每一次模型請求，都有清楚可追溯的防線。</p>
-        <h1 id="login-title">進入防禦控制台</h1>
+        <div className="login-brand"><span className="brand-mark"><ShieldCheck size={24} aria-hidden="true" /></span> LLM Blue Team Defense</div>
+        <PageHeader id="login-title" title={<><span>LLM</span>{" "}<em>藍隊防禦</em></>}
+                    description="每一次模型請求，都有清楚可追溯的防線。" />
         <div className="decision-legend" aria-label="防禦決策圖例">
           <span className="decision allow">✓ 放行</span>
           <span className="decision sanitize">✎ 遮罩</span>
@@ -61,16 +62,16 @@ export default function Login() {
           <span className="decision block">✕ 阻擋</span>
         </div>
       </section>
-      <section className="login-panel" aria-label="登入表單">
-        <div><h2>登入</h2><p>使用管理端帳號繼續。</p></div>
+      <section className="card login-panel" aria-label="登入表單">
+        <PageHeader level={2} title="登入" description="使用管理端帳號繼續。" />
         <form onSubmit={submit}>
           <label><span>帳號</span><span className="field"><UserRound size={18} aria-hidden="true" /><input autoComplete="username" value={username} onChange={(event) => setUsername(event.target.value)} required /></span></label>
           <label><span>密碼</span><span className="field"><LockKeyhole size={18} aria-hidden="true" /><input type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required /></span></label>
           {(error || demoError) && <p className="form-error" role="alert">{demoError || error}</p>}
-          <button className="login-button" type="submit" disabled={status === "loading"}>{status === "loading" ? "驗證中…" : "登入控制台"}</button>
+          <button className="button-primary login-button" type="submit" disabled={status === "loading"}>{status === "loading" ? "驗證中…" : "登入控制台"}</button>
         </form>
         {import.meta.env.VITE_DEMO_MODE === "true" && (
-          <div className="demo-logins"><p>Demo 快速登入</p><div>{demoAccounts.map((account) => <button key={account.role} type="button" onClick={() => void demoLogin(account)}>{account.label}</button>)}</div></div>
+          <div className="demo-logins"><p>Demo 快速登入</p><div>{demoAccounts.map((account) => <button key={account.role} className="button-secondary" type="button" onClick={() => void demoLogin(account)}>{account.label}</button>)}</div></div>
         )}
       </section>
     </main>

@@ -5,6 +5,7 @@ import { Link } from "react-router-dom"
 import { streamChat, type ChatRequestBody } from "@/api/chatStream"
 import { useSystemInfo } from "@/api/hooks"
 import type { GuardSummary } from "@/api/types"
+import { PageHeader } from "@/components/layout/PageHeader"
 import { RedactedText } from "@/components/chat/RedactedText"
 import { DecisionBadge } from "@/components/pipeline/DecisionBadge"
 import { useAuthStore } from "@/stores/auth"
@@ -81,7 +82,7 @@ function ChatBubble({
       {message.role === "assistant" && message.status === "error" && (
         <div className="chat-message-status" role="alert">
           服務暫時無法使用
-          {retry && <button type="button" onClick={retry}>重試</button>}
+          {retry && <button className="button-secondary" type="button" onClick={retry}>重試</button>}
         </div>
       )}
     </article>
@@ -288,16 +289,15 @@ export default function Chat() {
   const retry = activeId ? retries.current.get(activeId) : undefined
   return (
     <section className="chat-page" aria-labelledby="chat-title">
-      <header className="chat-heading">
-        <h1 id="chat-title">受保護聊天</h1>
-        <button className="chat-panel-toggle" type="button" onClick={() => setDrawerOpen(true)}>
+      <PageHeader id="chat-title" kicker="使用" title="受保護聊天" actions={
+        <button className="button-secondary chat-panel-toggle" type="button" onClick={() => setDrawerOpen(true)}>
           <ShieldCheck aria-hidden="true" /> 本次防護
         </button>
-      </header>
+      } />
       <div className="chat-layout">
-        <aside className="chat-conversations" aria-label="對話列表">
-          <h2>對話列表</h2>
-          <button className="chat-new" type="button" onClick={() => { newConversation(); setDraft("") }}>
+        <aside className="card chat-conversations" aria-label="對話列表">
+          <h2 className="section-title">對話列表</h2>
+          <button className="button-secondary chat-new" type="button" onClick={() => { newConversation(); setDraft("") }}>
             <Plus aria-hidden="true" /> 新對話
           </button>
           <ul>
@@ -314,7 +314,7 @@ export default function Chat() {
             ))}
           </ul>
         </aside>
-        <div className="chat-thread">
+        <div className="card chat-thread">
           <div className="chat-log" role="log" aria-label="對話訊息" ref={log}>
             {active?.messages.length ? active.messages.map((message) => (
               <ChatBubble
@@ -327,19 +327,19 @@ export default function Chat() {
           </div>
           <form className="chat-composer" onSubmit={submit}>
             <textarea aria-label="輸入訊息" placeholder="輸入訊息…" value={draft} onChange={(event) => setDraft(event.target.value)} rows={2} />
-            <button type="submit" disabled={!draft.trim() || running}>
+            <button className="button-primary" type="submit" disabled={!draft.trim() || running}>
               送出 <ArrowUp aria-hidden="true" />
             </button>
           </form>
         </div>
-        <aside className="chat-protection" aria-label="本次防護">
-          <h2>本次防護</h2>
+        <aside className="card chat-protection" aria-label="本次防護">
+          <h2 className="section-title">本次防護</h2>
           <ProtectionPanel guard={latestReply?.guard} canViewEvents={canViewEvents} />
         </aside>
       </div>
-      <dialog className="chat-protection chat-drawer" aria-labelledby="chat-drawer-title" ref={drawer} onClose={() => setDrawerOpen(false)}>
+      <dialog className="card chat-protection chat-drawer" aria-labelledby="chat-drawer-title" ref={drawer} onClose={() => setDrawerOpen(false)}>
         <div className="chat-drawer-heading">
-          <h2 id="chat-drawer-title">本次防護</h2>
+          <h2 className="section-title" id="chat-drawer-title">本次防護</h2>
           <button type="button" aria-label="關閉本次防護" onClick={() => drawer.current?.close()}><X aria-hidden="true" /></button>
         </div>
         {drawerOpen && <ProtectionPanel guard={latestReply?.guard} canViewEvents={canViewEvents} />}

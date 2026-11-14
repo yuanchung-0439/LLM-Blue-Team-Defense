@@ -4,13 +4,13 @@ import type { CategoryMetric } from "@/api/types"
 
 export function CategoryChart({ categories }: { categories?: CategoryMetric[] }) {
   return (
-    <section className="dashboard-panel" aria-labelledby="dashboard-categories">
-      <h2 id="dashboard-categories">攻擊類別</h2>
+    <section className="card dashboard-panel" aria-labelledby="dashboard-categories">
+      <h2 className="section-title" id="dashboard-categories">攻擊類別</h2>
       {categories?.length ? (
         <div className="dashboard-chart dashboard-category-chart" role="group" aria-label="攻擊類別長條圖">
           <ResponsiveContainer width="100%" height={Math.max(180, categories.length * 32 + 30)}>
             <BarChart layout="vertical" data={categories} accessibilityLayer margin={{ right: 16 }}>
-              <CartesianGrid horizontal={false} stroke="var(--bt-border)" />
+              <CartesianGrid horizontal={false} stroke="var(--bt-chart-grid)" />
               <XAxis type="number" allowDecimals={false} tick={{ fill: "var(--bt-muted)", fontSize: 12 }} />
               <YAxis
                 type="category"
@@ -23,7 +23,7 @@ export function CategoryChart({ categories }: { categories?: CategoryMetric[] })
                 cursor={{ fill: "var(--bt-surface-raised)" }}
                 wrapperClassName="dashboard-tooltip"
               />
-              <Bar dataKey="count" name="事件數" fill="var(--bt-primary)" maxBarSize={18} radius={[0, 4, 4, 0]} />
+              <Bar dataKey="count" name="事件數" fill="var(--bt-chart-cyan)" maxBarSize={18} radius={[0, 4, 4, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </div>

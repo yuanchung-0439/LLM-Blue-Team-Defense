@@ -2,6 +2,7 @@ import { type FormEvent } from "react"
 import { Link, useSearchParams } from "react-router-dom"
 
 import { useEvents } from "@/api/hooks"
+import { PageHeader } from "@/components/layout/PageHeader"
 import { DecisionBadge } from "@/components/pipeline/DecisionBadge"
 import { STAGE_LABELS } from "@/components/pipeline/timeline"
 
@@ -58,10 +59,10 @@ export default function Events() {
 
   return (
     <section className="events-page">
-      <h1>事件調查</h1>
+      <PageHeader kicker="監控" title="事件調查" />
       <form
         key={JSON.stringify(filters)}
-        className="events-panel events-filters"
+        className="card events-panel events-filters"
         aria-label="事件篩選"
         onSubmit={applyFilters}
       >
@@ -102,18 +103,18 @@ export default function Events() {
           使用者 ID
           <input name="user_id" defaultValue={filters.user_id} />
         </label>
-        <button type="submit">套用篩選</button>
+        <button className="button-primary" type="submit">套用篩選</button>
       </form>
 
       {isPending && <p role="status">正在載入事件…</p>}
       {isError && (
-        <div className="events-panel">
+        <div className="card events-panel">
           <p role="alert">無法載入事件</p>
           <button type="button" onClick={() => void refetch()} disabled={isFetching}>重試</button>
         </div>
       )}
       {data && (
-        <section className="events-panel" aria-label="請求列表">
+        <section className="card events-panel" aria-label="請求列表">
           {data.items.length ? (
             <div className="events-scroll">
               <table className="events-table">

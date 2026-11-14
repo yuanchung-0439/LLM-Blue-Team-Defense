@@ -55,6 +55,12 @@ describe("AppLayout role navigation", () => {
   beforeEach(() => window.localStorage.clear())
   afterEach(cleanup)
 
+  it("頂欄顯示閘道品牌副標", () => {
+    renderFor("admin")
+
+    expect(screen.getByText("藍隊防禦閘道")).toBeInTheDocument()
+  })
+
   it("一般使用者只看到聊天與演練台", () => {
     renderFor("user")
 

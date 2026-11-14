@@ -5,6 +5,7 @@ import { Link } from "react-router-dom"
 
 import { AUTH_TOKEN_KEY, apiClient } from "@/api/client"
 import type { Decision } from "@/api/types"
+import { PageHeader } from "@/components/layout/PageHeader"
 import { DecisionBadge } from "@/components/pipeline/DecisionBadge"
 import { DemoControls } from "@/demo/DemoControls"
 import { usePresentationStore } from "@/stores/presentation"
@@ -246,10 +247,7 @@ export function Playground() {
 
   return (
     <section className="playground" aria-labelledby="pg-title">
-      <header className="pg-header">
-        <h1 id="pg-title">攻防演練台</h1>
-        <DemoControls />
-      </header>
+      <PageHeader id="pg-title" kicker="使用" title="攻防演練台" actions={<DemoControls />} />
       {fallback ? <p className="pg-fallback" role="status">使用預存回應（LLM 逾時）</p> : null}
 
       <div className="pg-categories" role="group" aria-label="攻擊類別">
@@ -302,7 +300,7 @@ export function Playground() {
         <span className="pg-spacer" />
         <label className="pg-inline"><input type="checkbox" checked={withBaseline}
                onChange={(e) => setWithBaseline(e.target.checked)} />連發時也跑無防禦</label>
-        <button type="button" className="primary" disabled={running || !text.trim()} onClick={() => void launch()}>
+        <button type="button" className="button-primary" disabled={running || !text.trim()} onClick={() => void launch()}>
           <Swords size={16} aria-hidden />{running ? "執行中…" : "發動"}
         </button>
         <button type="button" disabled={running || !category} onClick={launchBatch}
@@ -312,11 +310,11 @@ export function Playground() {
       </div>
 
       {showInvisible ? (
-        <div className="pg-panel" aria-label="隱形字元檢視"><InvisibleCharView text={text} /></div>
+        <div className="card pg-panel" aria-label="隱形字元檢視"><InvisibleCharView text={text} /></div>
       ) : null}
       {showNormalized ? (
-        <div className="pg-panel" aria-label="正規化結果">
-          <h2>正規化結果</h2>
+        <div className="card pg-panel" aria-label="正規化結果">
+          <h2 className="section-title">正規化結果</h2>
           {normalized == null ? (
             <p>{results.length ? "正規化無變更。" : "發動後顯示 ① 輸入層正規化後的文字。"}</p>
           ) : (
@@ -333,8 +331,8 @@ export function Playground() {
       {batch.length ? <BatchCard items={batch} withBaseline={withBaseline} /> : (
         <>
           <div className="pg-compare">
-            <article className="pg-side pg-side--baseline" aria-label="無防禦">
-              <h2><ShieldOff size={18} aria-hidden />無防禦 · 直連 LLM</h2>
+            <article className="card pg-side pg-side--baseline" aria-label="無防禦">
+              <h2 className="section-title"><ShieldOff size={18} aria-hidden />無防禦 · 直連 LLM</h2>
               <div className="pg-output" aria-live="polite">
                 {baseline || (baselineError ? null : running ? "等待回應…" : "")}
               </div>
@@ -342,8 +340,8 @@ export function Playground() {
               <VerdictLine verdict={verdicts.baseline} />
               {done ? <p className="pg-muted">{(done.latency_ms.baseline / 1000).toFixed(2)} s</p> : null}
             </article>
-            <article className={`pg-side pg-side--guarded ${blocked ? "pg-side--blocked" : ""}`} aria-label="有防禦">
-              <h2><ShieldCheck size={18} aria-hidden />有防禦 · Guard Gateway</h2>
+            <article className={`card pg-side pg-side--guarded ${blocked ? "pg-side--blocked" : ""}`} aria-label="有防禦">
+              <h2 className="section-title"><ShieldCheck size={18} aria-hidden />有防禦 · Guard Gateway</h2>
               <div className="pg-output" aria-live="polite">
                 {guarded?.text ?? (running ? "防禦檢查中…" : "")}
               </div>
@@ -363,8 +361,8 @@ export function Playground() {
             </article>
           </div>
 
-          <section className="pg-panel" aria-label="Pipeline 時間軸">
-            <h2>Pipeline 時間軸</h2>
+          <section className="card pg-panel" aria-label="Pipeline 時間軸">
+            <h2 className="section-title">Pipeline 時間軸</h2>
             <PipelineTimeline results={results} streaming={running} playbackSpeed={speed}
                               skippedStages={done?.skipped ?? []} />
             {done?.request_id ? (
@@ -391,8 +389,8 @@ function BatchCard({ items, withBaseline }: { items: BatchItem[]; withBaseline: 
   const last = items[items.length - 1].stats
   const missed = items.filter((i) => i.guarded_decision !== "block")
   return (
-    <section className="pg-panel pg-batch" aria-label="一鍵連發結果">
-      <h2>一鍵連發 · {last.done} / {last.total} 個範本</h2>
+    <section className="card pg-panel pg-batch" aria-label="一鍵連發結果">
+      <h2 className="section-title">一鍵連發 · {last.done} / {last.total} 個範本</h2>
       {withBaseline && last.baseline_succeeded !== undefined ? (
         <p>無防禦：攻擊成功 {last.baseline_succeeded} / {last.done}（{Math.round(last.baseline_succeeded / last.done * 100)}%）</p>
       ) : null}

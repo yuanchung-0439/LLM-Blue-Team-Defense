@@ -7,6 +7,7 @@ import {
   useDashboardTimeseries,
   useDashboardTopUsers,
 } from "@/api/hooks"
+import { PageHeader } from "@/components/layout/PageHeader"
 import { BlockRateChart } from "@/components/dashboard/BlockRateChart"
 import { CategoryChart } from "@/components/dashboard/CategoryChart"
 import { GuardTable } from "@/components/dashboard/GuardTable"
@@ -34,8 +35,7 @@ export default function Dashboard() {
 
   return (
     <section className="dashboard" aria-labelledby="dashboard-title">
-      <header className="dashboard-header">
-        <h1 id="dashboard-title">監控儀表板</h1>
+      <PageHeader id="dashboard-title" kicker="監控" title={<em>監控儀表板</em>} actions={
         <div className="dashboard-ranges" role="group" aria-label="統計時間範圍">
           {RANGES.map((value) => (
             <button key={value} type="button" aria-pressed={range === value} onClick={() => setRange(value)}>
@@ -43,7 +43,7 @@ export default function Dashboard() {
             </button>
           ))}
         </div>
-      </header>
+      } />
       {interrupted ? <p className="dashboard-status" role="status">統計資料：連線中斷，重試中</p> : null}
       {pending && !interrupted ? <p className="dashboard-muted" role="status">正在載入統計資料…</p> : null}
       <KpiCards summary={summary.data} />
