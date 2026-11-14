@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, Circle, Loader2, MinusCircle } from "lucide-react"
+import { ChevronDown, ChevronRight } from "lucide-react"
 import { useEffect, useMemo, useState } from "react"
 
 import { DecisionBadge } from "@/components/pipeline/DecisionBadge"
@@ -11,7 +11,6 @@ import {
   stageStatuses,
   worst,
   type PlaybackSpeed,
-  type StageStatus,
   type TimelineResult,
 } from "@/components/pipeline/timeline"
 
@@ -65,12 +64,15 @@ export function PipelineTimeline({
 
   return (
     <ol className="pipeline-timeline" aria-label="防禦管線時間軸">
-      {stages.map((stage) => {
+      {stages.map((stage, index) => {
         const rows = visible.filter((r) => r.stage === stage)
         const status = statuses[stage]
         const decision = rows.length ? worst(rows) : null
         const open = openStages[stage] ?? decision === "block"
-        const label = STAGE_LABELS[stage] ?? stage
+        const stageLabel = STAGE_LABELS[stage]
+        const [number, label] = stageLabel
+          ? [stageLabel[0], stageLabel.slice(2)]
+          : [String(index + 1).padStart(2, "0"), stage]
         const latency = rows.reduce((sum, r) => sum + r.latency_ms, 0)
         return (
           <li
@@ -90,7 +92,7 @@ export function PipelineTimeline({
               disabled={rows.length === 0}
               onClick={() => setOpenStages((s) => ({ ...s, [stage]: !open }))}
             >
-              <StatusIcon status={status} />
+              <span className="pipeline-stage__number" aria-hidden="true">{number}</span>
               <span className="pipeline-stage__name">{label}</span>
               <span className="pipeline-stage__meta">
                 {status === "done" && rows.length > 0
@@ -128,10 +130,4 @@ export function PipelineTimeline({
       })}
     </ol>
   )
-}
-
-function StatusIcon({ status }: { status: StageStatus }) {
-  if (status === "running") return <Loader2 className="pipeline-stage__spin" aria-label="檢查中" />
-  if (status === "skipped") return <MinusCircle aria-label="略過" />
-  return <Circle aria-label={STATUS_LABELS[status]} />
 }

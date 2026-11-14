@@ -255,3 +255,41 @@ def test_guard_overhead_per_sentence_is_small(
 
     assert finish_of(events) == "stop" and text_of(events) == "".join(parts)
     assert elapsed < 300 + 200  # 含 TestClient / 稽核排程本身的開銷
+
+
+def test_stream_strips_echoed_delimiters(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    llm = FakeStream(["<user_", "output>週一至週五", "上午開診。</user_output>"])
+    monkeypatch.setattr(llm_client, "chat", llm)
+
+    _, events = stream_post(client)
+
+    assert text_of(events) == "週一至週五上午開診。"
+
+
+def test_stream_masks_sentence_when_earlier_prefix_changes(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """後文讓前文的遮罩改變時，本句仍要遮罩後才送出，不可退回原文。"""
+
+    class ContextMask(BaseGuard):
+        # 依上下文決定是否遮罩：全文出現「密碼」才把數字換成 *
+        name = "output.pii"
+        stage = Stage.OUTPUT
+
+        async def check(self, ctx: GuardContext, cfg: dict[str, Any]) -> GuardResult:
+            text_ = ctx.llm_output or ""
+            if "密碼" not in text_:
+                return self.result(Action.ALLOW)
+            return self.result(Action.SANITIZE, reasons=["test"],
+                               modified_text=re.sub(r"\d", "*", text_))
+
+    app.state.guards = {Stage.OUTPUT: [ContextMask()]}
+    monkeypatch.setattr(llm_client, "chat", FakeStream(["編號 1234。", "密碼 5678。"]))
+
+    _, events = stream_post(client)
+
+    out = text_of(events)
+    assert "5678" not in out
+    assert out.endswith("密碼 ****。")

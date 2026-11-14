@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import time
+from difflib import Match, SequenceMatcher
 from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.guards.base import Action
+from app.guards.base import Action, Stage
 
 if TYPE_CHECKING:
     from app.pipeline.context import GuardContext
@@ -18,6 +19,8 @@ __all__ = [
     "ChatResponse",
     "GuardRequestOptions",
     "GuardSummary",
+    "RedactionSpan",
+    "summarize_guard_context",
 ]
 
 ChatRole = Literal["system", "user", "assistant", "tool"]
@@ -47,7 +50,7 @@ class GuardRequestOptions(OpenAIModel):
 
 
 class ChatRequest(OpenAIModel):
-    model: str
+    model: str | None = None
     messages: list[ChatMessage] = Field(min_length=1)
     stream: bool = False
     temperature: float | None = None
@@ -88,12 +91,20 @@ class GuardLatency(BaseModel):
     total: float = 0.0
 
 
+class RedactionSpan(BaseModel):
+    entity: str
+    start: int
+    end: int
+
+
 class GuardSummary(BaseModel):
     request_id: str
     decision: Action
     policy_version: int | None = None
     triggered: list[TriggeredGuard] = Field(default_factory=list)
     latency_ms: GuardLatency = Field(default_factory=GuardLatency)
+    redacted_input: str | None = None
+    redactions: list[RedactionSpan] | None = None
 
 
 class ChatResponse(OpenAIModel):
@@ -125,7 +136,7 @@ class ChatResponse(OpenAIModel):
                 )
             ],
             usage=usage,
-            x_guard=_summary_from_context(ctx),
+            x_guard=summarize_guard_context(ctx),
         )
 
     @classmethod
@@ -147,7 +158,7 @@ class ChatResponse(OpenAIModel):
                     finish_reason="content_filter",
                 )
             ],
-            x_guard=_summary_from_context(ctx, forced_decision=Action.BLOCK),
+            x_guard=summarize_guard_context(ctx, forced_decision=Action.BLOCK),
         )
 
 
@@ -174,7 +185,7 @@ class ChatChunk(OpenAIModel):
     x_guard: GuardSummary | None = None
 
 
-def _summary_from_context(
+def summarize_guard_context(
     ctx: GuardContext, *, forced_decision: Action | None = None
 ) -> GuardSummary:
     triggered = [
@@ -184,14 +195,88 @@ def _summary_from_context(
     ]
     guard_ms = sum(result.latency_ms for result in ctx.results)
     decision = forced_decision or Action.worst(*(result.action for result in ctx.results))
-    policy_version = _policy_version(ctx.policy)
+    input_blocked = any(
+        result.action is Action.BLOCK and result.stage in (Stage.INPUT, Stage.DLP, Stage.PROMPT)
+        for result in ctx.results
+    )
+    pii_checked = any(result.guard == "dlp.pii" for result in ctx.results)
+    redacted_input = None
+    redactions = None
+    if pii_checked:
+        redactions = []
+        if not input_blocked:
+            redacted_input = ctx.content_text
+            redactions = _input_redactions(ctx)
     return GuardSummary(
         request_id=ctx.request_id,
         decision=decision,
-        policy_version=policy_version,
+        policy_version=_policy_version(ctx.policy),
         triggered=triggered,
         latency_ms=GuardLatency(guards=guard_ms, total=guard_ms),
+        redacted_input=redacted_input,
+        redactions=redactions,
     )
+
+
+def _input_redactions(ctx: GuardContext) -> list[RedactionSpan]:
+    revisions = ctx.content_revisions
+    index = next(
+        (i for i in reversed(range(len(revisions))) if revisions[i].guard == "dlp.pii"),
+        None,
+    )
+    if index is None:
+        return []
+
+    revision = revisions[index]
+    result = next(
+        (r for r in reversed(ctx.results) if r.guard == revision.guard
+         and r.modified_text == revision.text),
+        None,
+    )
+    if result is None:
+        return []
+    spans = [
+        RedactionSpan(entity=f["entity"], start=f["masked_start"], end=f["masked_end"])
+        for f in result.findings
+        if "masked_start" in f and "masked_end" in f
+    ]
+    previous = revision.text
+    for later in revisions[index + 1:]:
+        spans = _remap_redactions(previous, later.text, spans)
+        previous = later.text
+    return spans
+
+
+def _remap_redactions(
+    before: str, after: str, spans: list[RedactionSpan]
+) -> list[RedactionSpan]:
+    """其他 Guard 再次改寫文字後，重新定位遮罩區段；找不到的區段捨棄。"""
+    if not spans:
+        return []
+    remapped: list[RedactionSpan] = []
+    matching_blocks: list[Match] | None = None
+    for span in spans:
+        replacement = before[span.start:span.end]
+        start = after.find(replacement)
+        if start == -1:
+            continue
+        # 唯一的遮罩文字可以直接定位，重複時以周圍文字對齊。
+        if before.find(replacement) != before.rfind(replacement) or start != after.rfind(
+            replacement
+        ):
+            if matching_blocks is None:
+                matching_blocks = SequenceMatcher(None, before, after).get_matching_blocks()
+            block = next(
+                (m for m in matching_blocks if m.a <= span.start and span.end <= m.a + m.size),
+                None,
+            )
+            if block is None:
+                continue
+            start = span.start + block.b - block.a
+        remapped.append(
+            RedactionSpan(entity=span.entity, start=start, end=start + len(replacement))
+        )
+    return sorted(remapped, key=lambda span: span.start)
 
 
 def _policy_version(policy: Any) -> int | None:

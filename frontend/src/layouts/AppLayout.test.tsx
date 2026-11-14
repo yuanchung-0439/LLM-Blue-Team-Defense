@@ -1,11 +1,38 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { cleanup, render, screen } from "@testing-library/react"
 import { MemoryRouter } from "react-router-dom"
-import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { AppLayout } from "@/layouts/AppLayout"
 import { useAuthStore } from "@/stores/auth"
 import type { Role } from "@/api/types"
+
+vi.mock("@/api/client", async (importOriginal) => {
+  const client = await importOriginal<typeof import("@/api/client")>()
+  return {
+    ...client,
+    apiClient: client.createApiClient({
+      getToken: () => null,
+      adapter: async (config) => ({
+        config,
+        data: config.url === "/api/v1/system/info"
+          ? {
+              version: "0.1.0",
+              default_model: "ollama/breeze2:8b",
+              judge_model: "ollama/judge",
+              moderation_model: "ollama/moderation",
+              guard_models_enabled: true,
+              ollama_reachable: true,
+              ollama_models: ["breeze2:8b"],
+            }
+          : { policy_name: "balanced", version: 1 },
+        headers: {},
+        status: 200,
+        statusText: "OK",
+      }),
+    }),
+  }
+})
 
 function renderFor(role: Role) {
   useAuthStore.setState({
@@ -14,7 +41,6 @@ function renderFor(role: Role) {
     status: "authenticated",
     error: null,
   })
-  // AppLayout 的策略徽章使用 TanStack Query；API 失敗時徽章顯示「—」，不影響導覽
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={client}>
@@ -28,6 +54,12 @@ function renderFor(role: Role) {
 describe("AppLayout role navigation", () => {
   beforeEach(() => window.localStorage.clear())
   afterEach(cleanup)
+
+  it("頂欄顯示閘道品牌副標", () => {
+    renderFor("admin")
+
+    expect(screen.getByText("藍隊防禦閘道")).toBeInTheDocument()
+  })
 
   it("一般使用者只看到聊天與演練台", () => {
     renderFor("user")
@@ -52,5 +84,11 @@ describe("AppLayout role navigation", () => {
     expect(screen.getByRole("link", { name: /詞庫管理/ })).toBeInTheDocument()
     expect(screen.getByRole("link", { name: /評測中心/ })).toBeInTheDocument()
     expect(screen.getByRole("link", { name: /系統設定/ })).toBeInTheDocument()
+  })
+
+  it("頂端列顯示系統預設模型並移除 ollama 前綴", async () => {
+    renderFor("admin")
+
+    expect(await screen.findByText("模型：breeze2:8b")).toBeInTheDocument()
   })
 })

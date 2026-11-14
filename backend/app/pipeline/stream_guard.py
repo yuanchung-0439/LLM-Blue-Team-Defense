@@ -9,15 +9,17 @@
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from typing import Any
 
 from app.guards.base import Action, BaseGuard, Stage
+from app.guards.prompt.template import strip_delimiter_echo
 from app.pipeline.context import GuardContext
 from app.pipeline.decision import Decision
 from app.pipeline.executor import Pipeline, PipelinePolicy
-from app.schemas.openai import ChatChunk, ChunkChoice, ChunkDelta
+from app.schemas.openai import ChatChunk, ChunkChoice, ChunkDelta, summarize_guard_context
 
 __all__ = [
     "FINAL_ONLY_GUARDS", "REFUSAL", "SentenceBuffer", "guarded_stream", "refusal_stream", "sse",
@@ -54,7 +56,12 @@ class SentenceBuffer:
 
 
 def sse(chunk: ChatChunk) -> str:
-    return f"data: {chunk.model_dump_json(exclude_none=True)}\n\n"
+    if chunk.x_guard is None:
+        return f"data: {chunk.model_dump_json(exclude_none=True)}\n\n"
+    data = chunk.model_dump(mode="json", exclude_none=True)
+    data["x_guard"].setdefault("redacted_input", None)
+    data["x_guard"].setdefault("redactions", None)
+    return f'data: {json.dumps(data, ensure_ascii=False, separators=(",", ":"))}\n\n'
 
 
 def _chunk(ctx: GuardContext, model: str, delta: ChunkDelta,
@@ -95,15 +102,32 @@ class _SentenceChecker:
             self.ctx.results.extend(scratch.results)  # 只把中止時的結果寫入稽核
             return decision, ""
         masked = scratch.llm_output or raw
-        # 遮罩是確定性的，前綴通常不變；若新內容讓前文的分數跨過門檻，退回只送本句遮罩結果
-        out = masked[len(self.sent):] if masked.startswith(self.sent) else sentence
+        if masked.startswith(self.sent):
+            out = masked[len(self.sent):]
+        else:
+            # 新內容讓已送出的前文遮罩改變（例如上下文加分跨過門檻）：前文已無法收回，
+            # 本句改為單獨檢查並送出遮罩結果，不可退回原文
+            alone, out = await self._check_alone(sentence)
+            if alone is not None:
+                return alone, ""
         self.raw, self.sent = raw, self.sent + out
         return None, out
+
+    async def _check_alone(self, sentence: str) -> tuple[Decision | None, str]:
+        scratch = self.ctx.model_copy(update={"llm_output": sentence, "results": [],
+                                              "emit_hook": None})
+        decision = await self.pipe.run_output(scratch)
+        if decision.blocked:
+            self.ctx.results.extend(scratch.results)
+            return decision, ""
+        return None, scratch.llm_output or sentence
 
 
 async def refusal_stream(ctx: GuardContext, model: str) -> AsyncIterator[str]:
     """輸入層已擋下時的串流拒答（不呼叫 LLM）。"""
-    yield sse(_chunk(ctx, model, ChunkDelta(role="assistant")))
+    first = _chunk(ctx, model, ChunkDelta(role="assistant"))
+    first.x_guard = summarize_guard_context(ctx, forced_decision=Action.BLOCK)
+    yield sse(first)
     yield sse(_chunk(ctx, model, ChunkDelta(content=REFUSAL, refusal=REFUSAL),
                      finish="content_filter"))
     yield "data: [DONE]\n\n"
@@ -130,11 +154,15 @@ async def guarded_stream(
                          finish="content_filter"))
         yield "data: [DONE]\n\n"
 
-    yield sse(_chunk(ctx, model, ChunkDelta(role="assistant")))
+    first = _chunk(ctx, model, ChunkDelta(role="assistant"))
+    first.x_guard = summarize_guard_context(ctx)
+    yield sse(first)
     try:
         async for raw_chunk in llm_stream:
             usage = _chunk_usage(raw_chunk) or usage
             for sentence in buffer.push(_delta(raw_chunk)):
+                if not (sentence := strip_delimiter_echo(sentence)):
+                    continue
                 blocked, text = await checker.check(sentence)
                 if blocked is not None:
                     async for line in refuse():
@@ -144,7 +172,7 @@ async def guarded_stream(
                     yield sse(_chunk(ctx, model, ChunkDelta(content=text)))
             if await is_disconnected():
                 return
-        if tail := buffer.flush():
+        if tail := strip_delimiter_echo(buffer.flush()):
             blocked, text = await checker.check(tail)
             if blocked is not None:
                 async for line in refuse():

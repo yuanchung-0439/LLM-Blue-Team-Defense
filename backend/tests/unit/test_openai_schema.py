@@ -61,6 +61,8 @@ def test_refusal_is_sdk_compatible_content_filter_response() -> None:
     assert data["choices"][0]["message"]["role"] == "assistant"
     assert data["x_guard"]["request_id"] == "req_01TEST"
     assert data["x_guard"]["decision"] == "block"
+    assert data["x_guard"]["redacted_input"] is None
+    assert data["x_guard"]["redactions"] is None
     assert data["x_guard"]["triggered"] == [
         {
             "guard": "prompt.injection",
@@ -128,3 +130,5 @@ def test_from_ctx_builds_success_response_with_usage() -> None:
     assert response.choices[0].finish_reason == "stop"
     assert response.usage.total_tokens == 5
     assert response.x_guard.decision is Action.SANITIZE
+    assert response.x_guard.redacted_input is None
+    assert response.x_guard.redactions is None

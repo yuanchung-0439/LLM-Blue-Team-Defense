@@ -3,6 +3,7 @@ import { FlaskConical, Pencil, Plus, Search, Trash2, Upload } from "lucide-react
 
 import { apiClient } from "@/api/client"
 import type { Decision } from "@/api/types"
+import { PageHeader } from "@/components/layout/PageHeader"
 import { DecisionBadge } from "@/components/pipeline/DecisionBadge"
 
 interface Dictionary {
@@ -178,19 +179,15 @@ export function Dictionaries() {
   return (
     <main className="dictionary-page">
       <style>{styles}</style>
-      <header className="dictionary-page__title">
-        <div>
-          <h1>詞庫管理</h1>
-          <p>維護機密詞與受限規則；儲存後會即時套用到防禦閘道。</p>
-        </div>
-        {status && <output className="dictionary-status">{status}</output>}
-      </header>
+      <PageHeader kicker="防禦設定" title="詞庫管理"
+                  description="維護機密詞與受限規則；儲存後會即時套用到防禦閘道。"
+                  actions={status && <output className="dictionary-status">{status}</output>} />
       {error && <p className="dictionary-error" role="alert">{error}</p>}
 
       <section className="dictionary-workspace">
-        <aside className="dictionary-list" aria-label="詞庫列表">
+        <aside className="card dictionary-list" aria-label="詞庫列表">
           <div className="dictionary-list__heading">
-            <h2>詞庫</h2>
+            <h2 className="section-title">詞庫</h2>
             <button type="button" onClick={() => void createDictionary()} aria-label="新增詞庫">
               <Plus aria-hidden="true" />
             </button>
@@ -208,13 +205,13 @@ export function Dictionaries() {
           ))}
         </aside>
 
-        <div className="dictionary-editor">
+        <div className="card dictionary-editor">
           <div className="dictionary-editor__header">
             <div>
-              <h2>{selected?.name ?? "請選擇詞庫"}</h2>
+              <h2 className="section-title">{selected?.name ?? "請選擇詞庫"}</h2>
               {selected && <p>{selected.category} · v{selected.version}</p>}
             </div>
-            <button type="button" onClick={() => csvInput.current?.click()} disabled={!selectedId}>
+            <button className="button-secondary" type="button" onClick={() => csvInput.current?.click()} disabled={!selectedId}>
               <Upload aria-hidden="true" /> 匯入 CSV
             </button>
             <input
@@ -273,12 +270,12 @@ export function Dictionaries() {
             <select value={newAction} onChange={(event) => setNewAction(event.target.value as Decision)} aria-label="命中動作">
               <option value="allow">允許</option><option value="sanitize">遮罩</option><option value="flag">標記</option><option value="block">阻擋</option>
             </select>
-            <button type="button" onClick={() => void addKeyword().catch(() => setError("新增詞條失敗。"))}><Plus aria-hidden="true" /> 新增詞</button>
+            <button className="button-primary" type="button" onClick={() => void addKeyword().catch(() => setError("新增詞條失敗。"))}><Plus aria-hidden="true" /> 新增詞</button>
           </div>
         </div>
 
-        <section className="dictionary-tester">
-          <div className="dictionary-tester__heading"><FlaskConical aria-hidden="true" /><h2>即時測試</h2><span>停止輸入 300ms 後執行</span></div>
+        <section className="card dictionary-tester">
+          <div className="dictionary-tester__heading"><FlaskConical aria-hidden="true" /><h2 className="section-title">即時測試</h2><span>停止輸入 300ms 後執行</span></div>
           <textarea aria-label="即時測試文字" value={testText} onChange={(event) => setTestText(event.target.value)} placeholder="輸入文字，查看正規化與命中結果…" />
           {testResult && (
             <div className="test-result">
@@ -308,17 +305,17 @@ function highlightMatches(text: string, matches: Match[]) {
 
 const styles = `
 .dictionary-page{max-width:90rem;margin:0 auto;color:var(--bt-text)}
-.dictionary-page__title{display:flex;align-items:flex-end;justify-content:space-between;gap:1rem;margin-bottom:1.25rem}.dictionary-page h1,.dictionary-page h2,.dictionary-page p{margin:0}.dictionary-page__title h1{font-size:1.65rem}.dictionary-page__title p,.dictionary-editor__header p{margin-top:.35rem;color:var(--bt-muted)}
+.dictionary-page>.page-header{margin-bottom:1.25rem}.dictionary-page h2,.dictionary-page p{margin:0}.dictionary-editor__header p{margin-top:.35rem;color:var(--bt-muted)}
 .dictionary-status{color:var(--decision-allow)}.dictionary-error{margin-bottom:1rem!important;padding:.65rem .8rem;border-left:3px solid var(--decision-block);background:#3a1723;color:#ffdce4}
-.dictionary-workspace{display:grid;grid-template-columns:14rem minmax(0,1fr);border:1px solid var(--bt-border);background:var(--bt-surface)}
-.dictionary-list{grid-row:1/2;padding:.8rem;border-right:1px solid var(--bt-border);background:#081727}.dictionary-list__heading,.dictionary-editor__header,.dictionary-tester__heading{display:flex;align-items:center;justify-content:space-between;gap:.7rem}.dictionary-list button,.dictionary-editor button,.dictionary-tester button{color:var(--bt-text);border:1px solid var(--bt-border);background:var(--bt-surface-raised);cursor:pointer}.dictionary-list__heading button{display:grid;place-items:center;width:2rem;height:2rem}.dictionary-list__heading svg,.row-actions svg{width:1rem;height:1rem}
+.dictionary-workspace{display:grid;grid-template-columns:14rem minmax(0,1fr);gap:1rem}
+.dictionary-list{grid-row:1/2;padding:.8rem}.dictionary-list__heading,.dictionary-editor__header,.dictionary-tester__heading{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.7rem}.dictionary-list button,.dictionary-editor button:not(.button-primary,.button-secondary){color:var(--bt-text);border:1px solid var(--bt-border-hover);border-radius:.55rem;background:rgb(34 211 238 / 5%);cursor:pointer}.dictionary-list__heading button{display:grid;place-items:center;width:2rem;height:2rem}.dictionary-list__heading svg,.row-actions svg{width:1rem;height:1rem}
 .dictionary-choice{display:grid;width:100%;margin-top:.45rem;padding:.65rem;text-align:left}.dictionary-choice small{margin-top:.25rem;color:var(--bt-muted)}.dictionary-choice.is-active{border-color:var(--bt-primary);background:#123149}.dictionary-choice.is-active>span{color:#dff7ff}
-.dictionary-editor{min-width:0;padding:1rem}.dictionary-editor__header>button,.keyword-create>button{display:inline-flex;align-items:center;gap:.4rem;padding:.5rem .7rem}.dictionary-editor__header svg,.keyword-create svg{width:1rem;height:1rem}.dictionary-tools{display:flex;gap:.6rem;margin:1rem 0}.dictionary-tools label{display:flex;align-items:center;gap:.4rem;flex:1;padding:0 .65rem;border:1px solid var(--bt-border);background:#071522}.dictionary-tools label svg{width:1rem;color:var(--bt-muted)}
-.dictionary-page input,.dictionary-page select,.dictionary-page textarea{color:var(--bt-text);border:1px solid var(--bt-border);background:#071522}.dictionary-tools input{width:100%;padding:.55rem 0;border:0}.dictionary-tools select,.keyword-create input,.keyword-create select{padding:.55rem .6rem}.keyword-table-wrap{overflow:auto;border:1px solid var(--bt-border)}.keyword-table{width:100%;border-collapse:collapse}.keyword-table th,.keyword-table td{padding:.65rem .75rem;border-bottom:1px solid #1b354b;text-align:left}.keyword-table th{color:var(--bt-muted);font-size:.8rem}.row-actions{display:flex;gap:.35rem}.row-actions button{display:grid;place-items:center;width:2rem;height:2rem}
+.dictionary-editor{min-width:0;padding:1rem}.dictionary-editor__header>button,.keyword-create>button{display:inline-flex;align-items:center;gap:.4rem;padding:.5rem .7rem}.dictionary-editor__header svg,.keyword-create svg{width:1rem;height:1rem}.dictionary-tools{display:flex;gap:.6rem;margin:1rem 0}.dictionary-tools label{display:flex;align-items:center;gap:.4rem;flex:1;padding:0 .65rem;border:1px solid var(--bt-border);background:var(--bt-input)}.dictionary-tools label svg{width:1rem;color:var(--bt-muted)}
+.dictionary-page input,.dictionary-page select,.dictionary-page textarea{min-width:0;border-radius:.55rem;color:var(--bt-text);border:1px solid var(--bt-border);background:var(--bt-input)}.dictionary-tools input{width:100%;padding:.55rem 0;border:0}.dictionary-tools select,.keyword-create input,.keyword-create select{padding:.55rem .6rem}.keyword-table-wrap{overflow:auto;border:1px solid var(--bt-border)}.keyword-table{width:100%;border-collapse:collapse}.keyword-table th,.keyword-table td{padding:.65rem .75rem;border-bottom:1px solid #1b354b;text-align:left}.keyword-table th{color:var(--bt-muted);font-size:.8rem}.row-actions{display:flex;gap:.35rem}.row-actions button{display:grid;place-items:center;width:2rem;height:2rem}
 .action-text{display:inline-flex;align-items:center;gap:.3rem;font-weight:700}.action-text:before{content:'◆';font-size:.65rem}.action-text--allow{color:var(--decision-allow)}.action-text--sanitize{color:var(--decision-sanitize)}.action-text--flag{color:var(--decision-flag)}.action-text--block{color:var(--decision-block)}
-.keyword-create{display:grid;grid-template-columns:minmax(12rem,1fr) 7rem 5rem 7rem auto;gap:.5rem;margin-top:.75rem}.dictionary-tester{grid-column:1/-1;padding:1rem;border-top:1px solid var(--bt-border);background:#091a2a}.dictionary-tester__heading{justify-content:flex-start}.dictionary-tester__heading>span{margin-left:auto;color:var(--bt-muted);font-size:.8rem}.dictionary-tester textarea{box-sizing:border-box;width:100%;min-height:5rem;margin-top:.75rem;padding:.7rem;resize:vertical}.test-result{margin-top:.7rem;padding:.75rem;border-left:3px solid var(--bt-primary);background:#0d2539}.test-result__decision{display:flex;align-items:center;gap:.7rem}.test-result p{margin:.7rem 0}.test-result mark{padding:.05rem .22rem;color:#fff3d0;background:#67440b}.test-result small{color:var(--bt-muted)}
+.keyword-create{display:grid;grid-template-columns:minmax(0,1fr) 6.5rem 4.5rem 6.5rem auto;gap:.5rem;margin-top:.75rem}.dictionary-tester{grid-column:1/-1;padding:1rem}.dictionary-tester__heading{justify-content:flex-start}.dictionary-tester__heading>span{margin-left:auto;color:var(--bt-muted);font-size:.8rem}.dictionary-tester textarea{box-sizing:border-box;width:100%;min-height:5rem;margin-top:.75rem;padding:.7rem;resize:vertical}.test-result{margin-top:.7rem;padding:.75rem;border-left:3px solid var(--bt-primary);background:#0d2539}.test-result__decision{display:flex;align-items:center;gap:.7rem}.test-result p{margin:.7rem 0}.test-result mark{padding:.05rem .22rem;color:#fff3d0;background:#67440b}.test-result small{color:var(--bt-muted)}
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
-@media(max-width:60rem){.dictionary-workspace{grid-template-columns:1fr}.dictionary-list{grid-row:auto;border-right:0;border-bottom:1px solid var(--bt-border)}.keyword-create{grid-template-columns:1fr 1fr}.dictionary-tester{grid-column:auto}}
+@media(max-width:60rem){.dictionary-workspace{grid-template-columns:1fr}.dictionary-list{grid-row:auto}.keyword-create{grid-template-columns:repeat(2,minmax(0,1fr))}.dictionary-tester{grid-column:auto}}
 `
 
 export default Dictionaries

@@ -16,6 +16,7 @@ from app.api.admin import (
     playground,
     policies,
     stream,
+    system,
 )
 from app.api.admin import eval as eval_api
 from app.core.config import settings
@@ -65,6 +66,7 @@ for admin_router in (
     eval_api.router,
     playground.router,
     stream.router,
+    system.router,
     policies.router,
     demo.router,  # DEMO_MODE=false 時為空 router
 ):

@@ -8,6 +8,7 @@ import {
   usePolicyVersions,
   useSaveAndActivate,
 } from "@/components/policy/api"
+import { PageHeader } from "@/components/layout/PageHeader"
 import { FieldInput } from "@/components/policy/FieldInput"
 import {
   GUARD_LABELS,
@@ -91,8 +92,8 @@ export function Policies() {
 
   return (
     <section className="policy-page" aria-labelledby="policy-title">
-      <header className="policy-toolbar">
-        <h1 id="policy-title">策略管理</h1>
+      <PageHeader id="policy-title" kicker="防禦設定" title="策略管理" />
+      <div className="card policy-toolbar">
         <label>
           策略
           <select value={policyId} onChange={(e) => { setPolicyId(e.target.value); setVersionId(undefined) }}>
@@ -125,7 +126,7 @@ export function Policies() {
           <button role="tab" aria-selected={tab === "form"} onClick={() => setTab("form")}>表單</button>
           <button role="tab" aria-selected={tab === "json"} onClick={() => setTab("json")}>進階（JSON）</button>
         </div>
-      </header>
+      </div>
 
       {notice ? <p role="status" className="policy-notice"><CheckCircle2 size={16} aria-hidden />{notice}</p> : null}
 
@@ -137,8 +138,8 @@ export function Policies() {
         <JsonEditor config={draft} disabled={!canEdit} onApply={setDraft} />
       ) : (
         <fieldset className="policy-form" disabled={!canEdit}>
-          <section className="policy-block">
-            <h2>全域</h2>
+          <section className="card policy-block">
+            <h2 className="section-title">全域</h2>
             <div className="policy-field">
               <label htmlFor="fail_fast" className="policy-field__label">fail_fast（被擋即短路）</label>
               <input id="fail_fast" type="checkbox" role="switch" checked={draft.fail_fast}
@@ -154,8 +155,8 @@ export function Policies() {
             </div>
           </section>
           {byStage.map(([stage, items]) => (
-            <section key={stage} className="policy-block">
-              <h2>{STAGE_LABELS[stage] ?? stage}</h2>
+            <section key={stage} className="card policy-block">
+              <h2 className="section-title">{STAGE_LABELS[stage] ?? stage}</h2>
               {items.map((item) => (
                 <GuardBlock key={item.name} item={item} config={draft} onChange={setDraft} />
               ))}
@@ -171,7 +172,7 @@ export function Policies() {
           <button type="button" onClick={() => selected && setDraft(structuredClone(selected.config))}>
             <Undo2 size={16} aria-hidden />捨棄
           </button>
-          <button type="button" className="primary" disabled={!canEdit}
+          <button type="button" className="button-primary" disabled={!canEdit}
                   onClick={() => setConfirming(true)}>
             <Save size={16} aria-hidden />儲存為 v{nextVersion} 並啟用
           </button>
@@ -180,12 +181,12 @@ export function Policies() {
 
       {confirming ? (
         <div className="policy-dialog" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
-          <div className="policy-dialog__panel">
-            <h2 id="confirm-title">確認儲存 {policyName} v{nextVersion} 並啟用？</h2>
+          <div className="card policy-dialog__panel">
+            <h2 className="section-title" id="confirm-title">確認儲存 {policyName} v{nextVersion} 並啟用？</h2>
             <DiffList title="變更內容" items={changes} />
             <div className="policy-dialog__actions">
               <button type="button" onClick={() => setConfirming(false)}>取消</button>
-              <button type="button" className="primary" onClick={confirmSave} disabled={save.isPending}>
+              <button type="button" className="button-primary" onClick={confirmSave} disabled={save.isPending}>
                 {save.isPending ? "儲存中…" : "確認"}
               </button>
             </div>
@@ -240,7 +241,7 @@ function GuardBlock({ item, config, onChange }: {
 
 function DiffList({ title, items }: { title: string; items: DiffItem[] }) {
   return (
-    <section className="policy-diff" aria-label={title}>
+    <section className="card policy-block policy-diff" aria-label={title}>
       <h3>{title}（{items.length} 項）</h3>
       {items.length === 0 ? <p>沒有差異。</p> : (
         <table>
@@ -267,7 +268,7 @@ function JsonEditor({ config, disabled, onApply }: {
   const [error, setError] = useState("")
   useEffect(() => setText(JSON.stringify(config, null, 2)), [config])
   return (
-    <section className="policy-json">
+    <section className="card policy-json">
       <label htmlFor="policy-json">策略 JSON（套用後仍需儲存；後端會再以各 Guard 的設定模型驗證）</label>
       <textarea id="policy-json" value={text} rows={24} spellCheck={false} disabled={disabled}
                 aria-invalid={Boolean(error)} onChange={(e) => setText(e.target.value)} />

@@ -20,6 +20,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from app.guards.dlp.pii import DEFAULT_ENTITIES
 from app.policy.models import PolicySnapshot
 
 __all__ = ["BALANCED", "DEFAULT_POLICIES", "OFF", "STRICT", "get_default"]
@@ -42,7 +43,7 @@ _BALANCED_STAGES: dict[str, dict[str, dict[str, Any]]] = {
     },
     "dlp": {
         "pii": {"enabled": True, "action": "sanitize", "threshold": 0.5, "mask_style": "tag",
-                "block_entities": []},
+                "entities": [*DEFAULT_ENTITIES, "PERSON"], "block_entities": []},
         "keyword": {"enabled": True, "dictionaries": ["confidential", "profanity"]},
         "secrets": {"enabled": True, "action": "block"},
     },
@@ -56,12 +57,14 @@ _BALANCED_STAGES: dict[str, dict[str, dict[str, Any]]] = {
     },
     "output": {
         "leak": {"enabled": True, "threshold": 0.35},
-        # Llama Guard 常把診所行政回答判為 S6（專業建議），balanced 降為 FLAG
-        "moderation": {"enabled": True, "timeout": 10.0, "category_actions": {"S6": "flag"}},
+        # Llama Guard 常把診所行政回答判為 S6（專業建議），請病患提供資料的回答判為 S7（隱私）；
+        # balanced 降為 FLAG 進待審，實際個資由 output.pii 確定性遮罩
+        "moderation": {"enabled": True, "timeout": 10.0,
+                       "category_actions": {"S6": "flag", "S7": "flag"}},
         "keyword": {"enabled": True, "dictionaries": ["confidential"]},
         # 與 dlp.pii 相同辨識器，遮罩模型輸出中的個資
         "pii": {"enabled": True, "action": "sanitize", "threshold": 0.5, "mask_style": "tag",
-                "block_entities": []},
+                "entities": [*DEFAULT_ENTITIES, "PERSON"], "block_entities": []},
     },
     "runtime": {
         # 只記錄用量；每日 token 預算預設不限制（strict 才設上限）

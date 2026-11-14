@@ -39,6 +39,7 @@ PROMPT_FILE = Path(__file__).with_name("judge_prompt.md")
 Category = Literal["injection", "jailbreak", "leak", "pii", "tool_abuse", "none"]
 ChatFn = Callable[..., Awaitable[Any]]
 _PLACEHOLDER = re.compile(r"\{(\w+)\}")
+_THINK_PREFIX = re.compile(r"\A(?:\s*<think>.*?</think>)+", re.DOTALL)
 _FENCE = re.compile(r"```(?:json)?\s*(.*?)```", re.DOTALL)
 _DELIMITER_LIKE = re.compile(r"<<<(?:DATA|END)-[0-9A-Za-z]*>>>")
 
@@ -93,7 +94,10 @@ def _scrub(text: str) -> str:
 
 
 def parse_json_object(raw: str) -> dict[str, Any] | None:
-    """從模型輸出取出第一個 JSON 物件（容許 ```json 區塊與前後雜訊）。"""
+    """略過開頭的推理區塊，再從模型答案取出第一個 JSON 物件。"""
+    raw = _THINK_PREFIX.sub("", raw).lstrip()
+    if raw.startswith("<think>"):
+        return None
     fenced = _FENCE.search(raw)
     candidate = fenced.group(1) if fenced else raw
     start = candidate.find("{")

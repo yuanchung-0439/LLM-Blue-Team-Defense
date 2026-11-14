@@ -48,6 +48,15 @@ describe("PipelineTimeline", () => {
   beforeEach(() => vi.useFakeTimers())
   afterEach(() => vi.useRealTimers())
 
+  it("管線節點沿用原有編號，輔助技術仍可讀取執行狀態", () => {
+    render(<PipelineTimeline results={[]} streaming stages={["dlp", "output"]} />)
+
+    expect(screen.getByText("②")).toHaveAttribute("aria-hidden", "true")
+    expect(screen.getByText("⑥")).toHaveAttribute("aria-hidden", "true")
+    expect(stage("dlp")).toHaveAttribute("data-status", "running")
+    expect(screen.getByRole("button", { name: /檢查中/ })).toBeInTheDocument()
+  })
+
   it("依最短顯示時間逐筆加入，2x 速度時間減半", () => {
     render(<PipelineTimeline results={RESULTS} streaming={false} playbackSpeed={2}
                              minStepMs={400} skippedStages={["output", "runtime"]} />)

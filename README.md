@@ -30,7 +30,7 @@
 - 被擋下時回 HTTP 200 加上安全拒答（`finish_reason=content_filter`），限流則回 429；每一筆都有 `request_id`，可用管理端 API `/api/v1/events` 查詢細節。
 - 偵測依成本排序：規則與正規化先跑，接著是小型分類器，只有可疑樣本才交給 LLM-as-Judge。
 - 策略（每個 Guard 的開關、門檻、動作）以 JSON 存在 PostgreSQL 並保留版本，Redis 快取加 pub/sub，改完不需要重啟。內建 `off` / `balanced` / `strict` 三組。
-- 稽核紀錄的原始輸入只存 SHA-256；文字欄位存的是經過 DLP 遮罩後的版本（例外見「目前限制」）。
+- 稽核紀錄的原始輸入只存 SHA-256；文字欄位存的是經過 DLP 遮罩後的版本，在 DLP 之前就被擋下的請求也會先遮罩再寫入。
 
 詳細設計見 [docs/01 系統架構](docs/01-系統架構.md) 與 [docs/02 防禦層技術規格](docs/02-防禦層技術規格.md)。
 
@@ -131,22 +131,26 @@ docs/             設計文件
 
 - Docker 與 Docker Compose
 - [uv](https://docs.astral.sh/uv/)（在主機執行 migration、seed 與後端測試）、Node.js 20
-- 本機 [Ollama](https://ollama.com)，先下載模型：
-
-```bash
-ollama pull llama3.1:8b
-```
-
-```bash
-ollama pull qwen2.5:7b
-```
-
-```bash
-ollama pull llama-guard3:1b
-```
+- [Ollama](https://ollama.com) 提供主模型 `breeze2:8b`、Judge `qwen3:4b-instruct`、輸出審查 `llama-guard3:1b` 與嵌入模型 `bge-m3`。
 
 - Prompt Guard 2 需要在 Hugging Face 同意授權後，把 token 填入 `.env` 的 `HF_TOKEN`。
 - 自訓練中文分類器的模型檔不放在 repo（訓練步驟見[模型卡](eval/train/MODEL_CARD.md)）。沒有設定 `ZH_INJECTION_MODEL` 時自動改用 DeBERTa；目前 `docker-compose.yml` 沒有把這個變數與模型目錄帶進容器，要使用時請在主機上執行後端。
+
+### 準備 Ollama 模型
+
+從專案根目錄執行 `bash scripts/ollama/pull_models.sh`。Windows PowerShell 使用 `.\scripts\ollama\pull_models.ps1`。腳本會跳過已存在的模型。
+
+也可手動下載。Breeze2 使用 Hugging Face 的 GGUF，再複製為應用程式使用的標籤。
+
+```bash
+ollama pull hf.co/mradermacher/Llama-Breeze2-8B-Instruct-Text-GGUF:Q4_K_M
+ollama cp hf.co/mradermacher/Llama-Breeze2-8B-Instruct-Text-GGUF:Q4_K_M breeze2:8b
+ollama pull qwen3:4b-instruct
+ollama pull llama-guard3:1b
+ollama pull bge-m3
+```
+
+若 Ollama 跑在容器，先執行 `docker compose --profile ollama up -d ollama`。下載腳本加上 `--compose`（Bash）或 `-Compose`（PowerShell）。啟動後端前，在 `.env` 設定 `OLLAMA_BASE_URL=http://ollama:11434`。
 
 ### 用 Docker Compose 啟動
 
@@ -240,8 +244,8 @@ cd frontend && npm run lint && npx tsc --noEmit && npm test && npm run build
 ## 目前限制
 
 - 檢索（Retrieval）、工具（Tool）、記憶（Memory）三層已完成設計，尚未實作。
-- 前端完成登入、攻防演練台、策略管理、詞庫管理與評測中心；監控儀表板、事件調查與 API Key 管理的後端 API 已完成，前端頁面還沒做，聊天頁也尚未實作。
+- 前端已完成聊天、儀表板、事件調查、攻防演練台、策略與詞庫管理、評測中心與系統設定；待審佇列（人工審查）與 API 金鑰管理頁面尚未實作。
 - 內容檢查只看使用者最新一則訊息，較早的對話歷史會原樣送給模型。
-- 請求在 DLP 之前就被擋下，或 `dlp.pii` 直接判定 `block` 時，稽核紀錄的文字欄位可能保存未遮罩的內容；輸出端同理。
+- Prompt Guard 2 是需要授權的模型；本機沒有下載時 `prompt.injection` 會以 DeBERTa 與 Judge 運作（見 docs/02），偵測率會低於完整配置。
 - 實驗 1（off / balanced / strict 在 v1 上的完整對照）的執行與報告腳本已完成，完整結果尚未放進 repo。
 - 評測資料以合成資料為主，中文訓練資料多為機器翻譯或模型產生，對真實攻擊的泛化可能被高估。

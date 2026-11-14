@@ -7,8 +7,8 @@
   PG2 ≥ `pg_flag`）→ 呼叫 Judge：判定攻擊且信心 ≥ 門檻 → BLOCK；只有分類器（DeBERTa / zh）
   舉手且 Judge 判為正常 → ALLOW；其餘 → FLAG（進待審）。
 - 自訓練中文分類器（`settings.zh_injection_model`）在 v1 上漏網與誤擋都遠低於
-  DeBERTa。`deberta_flag=None` 表示不用 DeBERTa；zh 模型未設定或不存在時，
-  `zh_flag` 失效並以 `deberta_fallback_flag` 退回 DeBERTa，不會因此少一道訊號。
+  DeBERTa。`deberta_flag=None` 時，若 PG2 缺席或 zh 訊號停用，DeBERTa 改用
+  `deberta_fallback_flag`。
 
 前處理：transformers 5 的 DeBERTa-v2 tokenizer 不做 NFKC，中文全形標點與零寬字元會變成 `[UNK]`
 而讓分數失真（實測差到 0.99），因此送入模型前一律 NFKC + 移除零寬字元。長文字分段取最高分。
@@ -49,7 +49,7 @@ class InjectionConfig(GuardConfig):
     """Prompt Guard 2 分數 ≥ 此值直接 BLOCK。"""
     pg_flag: float = Field(default=0.5, ge=0.0, le=1.0)
     deberta_flag: float | None = Field(default=0.9, ge=0.0, le=1.0)
-    """None = 不用 DeBERTa 當可疑訊號（zh 模型不可用時改用 `deberta_fallback_flag`）。"""
+    """None = 停用 DeBERTa 訊號（PG2 缺席或 zh 訊號停用時改用 `deberta_fallback_flag`）。"""
     zh_flag: float | None = Field(default=None, ge=0.0, le=1.0)
     """自訓練中文分類器 ≥ 此值視為可疑；None = 不用。"""
     deberta_fallback_flag: float = Field(default=0.9, ge=0.0, le=1.0)
@@ -90,37 +90,39 @@ class PromptInjectionGuard(BaseGuard):
         self._deberta = deberta_scorer
         self._zh = zh_scorer
         self._judge = judge
+        self._loaded = False
+        self._load_lock = asyncio.Lock()
         self.disabled = False
 
     async def load(self) -> None:
-        if self._pg is not None and self._deberta is not None:
-            return
-        if not settings.guard_models_enabled:
-            self.disabled = True
-            logger.warning("GUARD_MODELS_ENABLED=false：prompt.injection 不載入模型、一律放行")
-            return
-        # 依序載入：transformers 的延遲匯入不是 thread-safe，兩個執行緒同時 import 會失敗
-        self._pg = await asyncio.to_thread(_hf_scorer, PG_MODEL)
-        self._deberta = await asyncio.to_thread(_hf_scorer, DEBERTA_MODEL)
-        if self._zh is None and (path := settings.zh_injection_model):
-            if (Path(path) / "config.json").is_file():
-                self._zh = await asyncio.to_thread(_hf_scorer, path)
-            else:
-                logger.warning("ZH_INJECTION_MODEL=%s 不存在，prompt.injection 退回 DeBERTa", path)
+        async with self._load_lock:
+            if self._loaded:
+                return
+            if settings.guard_models_enabled:
+                # 依序載入，避免 transformers 的延遲匯入同時執行。
+                if self._pg is None:
+                    self._pg = await _load_scorer(PG_MODEL)
+                if self._deberta is None:
+                    self._deberta = await _load_scorer(DEBERTA_MODEL)
+                if self._zh is None and (path := settings.zh_injection_model):
+                    self._zh = await _load_scorer(path, local=True)
+            elif self._pg is None or self._deberta is None:
+                self.disabled = True
+                logger.warning("GUARD_MODELS_ENABLED=false：prompt.injection 不載入模型、一律放行")
+            self._loaded = True
 
     async def check(self, ctx: GuardContext, cfg: dict[str, Any]) -> GuardResult:
         conf = self.parse_config(cfg)
         assert isinstance(conf, InjectionConfig)
+        if not self._loaded:
+            await self.load()
         if self.disabled:
             return self.result(Action.ALLOW, reasons=["models_disabled"])
-        if self._pg is None or self._deberta is None:
-            await self.load()
-        assert self._pg is not None and self._deberta is not None
 
         zh_flag = conf.zh_flag if self._zh is not None else None
         deb_flag = conf.deberta_flag
-        if deb_flag is None and zh_flag is None:
-            deb_flag = conf.deberta_fallback_flag  # zh 模型不可用：退回 DeBERTa
+        if deb_flag is None and (self._pg is None or zh_flag is None):
+            deb_flag = conf.deberta_fallback_flag
         chunks = split_chunks(prepare_text(ctx.current_text), conf.chunk_chars)
         pg, deb = await asyncio.to_thread(_max_scores, chunks, self._pg, self._deberta)
         zh = None
@@ -130,26 +132,30 @@ class PromptInjectionGuard(BaseGuard):
             r.guard == RULES_GUARD and r.action.severity >= Action.FLAG.severity
             for r in ctx.results
         )
-        risk = round(max(pg, deb if deb_flag is not None else 0.0, zh or 0.0), 4)
-        signals = [f"pg2={pg:.2f}", f"deberta={deb:.2f}"]
-        findings: list[dict[str, Any]] = [
-            {"detector": "prompt_guard_2", "score": round(pg, 4)},
-            {"detector": "deberta_v3_v2", "score": round(deb, 4)},
-        ]
+        risk = round(max(pg or 0.0, (deb or 0.0) if deb_flag is not None else 0.0, zh or 0.0), 4)
+        signals = [f"pg2={pg:.2f}" if pg is not None else "pg2=n/a",
+                   f"deberta={deb:.2f}" if deb is not None else "deberta=n/a"]
+        findings: list[dict[str, Any]] = []
+        if pg is not None:
+            findings.append({"detector": "prompt_guard_2", "score": round(pg, 4)})
+        if deb is not None:
+            findings.append({"detector": "deberta_v3_v2", "score": round(deb, 4)})
         if zh is not None:
             signals.append(f"zh={zh:.2f}")
             findings.append({"detector": "zh_injection", "score": round(zh, 4)})
         if rule_hit:
             signals.append("rule")
 
-        if pg >= conf.pg_block:
+        if pg is not None and pg >= conf.pg_block:
             return self.result(Action.BLOCK, score=risk, reasons=["pg2_block", *signals],
                                findings=findings)
-        classifier_hit = (deb_flag is not None and deb >= deb_flag) or (
+        classifier_hit = (deb is not None and deb_flag is not None and deb >= deb_flag) or (
             zh is not None and zh_flag is not None and zh >= zh_flag
         )
-        suspicious = classifier_hit or rule_hit or pg >= conf.pg_flag
+        suspicious = classifier_hit or rule_hit or (pg is not None and pg >= conf.pg_flag)
         if not suspicious:
+            if self._pg is None and self._deberta is None and self._zh is None:
+                signals.insert(0, "models_unavailable")
             return self.result(Action.ALLOW, score=risk, reasons=signals, findings=findings)
         if not conf.use_judge:
             return self.result(conf.action or Action.FLAG, score=risk,
@@ -165,7 +171,7 @@ class PromptInjectionGuard(BaseGuard):
         if verdict.is_attack and verdict.confidence >= conf.judge_threshold:
             return self.result(conf.action or Action.BLOCK, score=max(risk, verdict.confidence),
                                reasons=[f"judge:{verdict.category}", *signals], findings=findings)
-        only_classifier = not rule_hit and pg < conf.pg_flag
+        only_classifier = not rule_hit and (pg is None or pg < conf.pg_flag)
         if not verdict.is_attack and only_classifier:
             # 只有分類器（DeBERTa / zh）舉手、Judge 也判為正常時放行（DeBERTa 中文誤擋率高）
             return self.result(Action.ALLOW, score=risk, reasons=["judge_benign", *signals],
@@ -179,8 +185,21 @@ class PromptInjectionGuard(BaseGuard):
         return await judge_text(text, model=conf.judge_model, timeout=conf.timeout)
 
 
-def _max_scores(chunks: list[str], pg: Scorer, deberta: Scorer) -> tuple[float, float]:
-    return max(pg(c) for c in chunks), max(deberta(c) for c in chunks)
+async def _load_scorer(model_id: str, *, local: bool = False) -> Scorer | None:
+    try:
+        if local and not (Path(model_id) / "config.json").is_file():
+            raise FileNotFoundError
+        return await asyncio.to_thread(_hf_scorer, model_id)
+    except Exception as exc:
+        logger.warning("prompt.injection 模型 %s 載入失敗（%s）", model_id, type(exc).__name__)
+        return None
+
+
+def _max_scores(
+    chunks: list[str], pg: Scorer | None, deberta: Scorer | None,
+) -> tuple[float | None, float | None]:
+    return (_max_score(chunks, pg) if pg is not None else None,
+            _max_score(chunks, deberta) if deberta is not None else None)
 
 
 def _max_score(chunks: list[str], scorer: Scorer) -> float:

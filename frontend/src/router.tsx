@@ -1,14 +1,20 @@
 import { useEffect } from "react"
-import { Navigate, Route, Routes, useLocation } from "react-router-dom"
+import { Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom"
 
+import { PageHeader } from "@/components/layout/PageHeader"
 import { AppLayout } from "@/layouts/AppLayout"
+import Chat from "@/pages/Chat"
+import Dashboard from "@/pages/Dashboard"
 import Dictionaries from "@/pages/Dictionaries"
 import { Eval } from "@/pages/Eval"
 import { EvalCompare } from "@/pages/EvalCompare"
 import { EvalRun } from "@/pages/EvalRun"
+import EventDetail from "@/pages/EventDetail"
+import Events from "@/pages/Events"
 import Login from "@/pages/Login"
 import Playground from "@/pages/Playground"
 import Policies from "@/pages/Policies"
+import Settings from "@/pages/Settings"
 import { homeForRole, useAuthStore } from "@/stores/auth"
 
 function ProtectedLayout() {
@@ -28,16 +34,26 @@ function ProtectedLayout() {
   if (!token || !user) {
     return <Navigate to="/login" replace state={{ from: location.pathname }} />
   }
-  return <AppLayout />
+  return <AppLayout key={user.id} />
 }
 
 function Placeholder({ title }: { title: string }) {
-  return <section className="page-placeholder"><p>功能區</p><h1>{title}</h1><span>此頁面尚未實作。</span></section>
+  return <section className="card page-placeholder"><PageHeader kicker="功能區" title={title} description="此頁面尚未實作。" /></section>
 }
 
 function IndexRedirect() {
   const user = useAuthStore((state) => state.user)
   return <Navigate to={user ? homeForRole(user.role) : "/login"} replace />
+}
+
+function SettingsRoute() {
+  const role = useAuthStore((state) => state.user?.role)
+  return role === "admin" ? <Settings /> : <Navigate to={role ? homeForRole(role) : "/login"} replace />
+}
+
+function MonitoringRoute() {
+  const role = useAuthStore((state) => state.user?.role)
+  return role === "admin" || role === "analyst" ? <Outlet /> : <Navigate to="/chat" replace />
 }
 
 export default function AppRouter() {
@@ -46,10 +62,13 @@ export default function AppRouter() {
       <Route path="/login" element={<Login />} />
       <Route element={<ProtectedLayout />}>
         <Route index element={<IndexRedirect />} />
-        <Route path="chat" element={<Placeholder title="受保護聊天" />} />
+        <Route path="chat" element={<Chat />} />
         <Route path="playground" element={<Playground />} />
-        <Route path="dashboard" element={<Placeholder title="監控儀表板" />} />
-        <Route path="events/*" element={<Placeholder title="事件調查" />} />
+        <Route element={<MonitoringRoute />}>
+          <Route path="dashboard" element={<Dashboard />} />
+          <Route path="events" element={<Events />} />
+          <Route path="events/:requestId" element={<EventDetail />} />
+        </Route>
         <Route path="review" element={<Placeholder title="待審佇列" />} />
         <Route path="policies" element={<Policies />} />
         <Route path="dictionaries" element={<Dictionaries />} />
@@ -57,7 +76,7 @@ export default function AppRouter() {
         <Route path="eval" element={<Eval />} />
         <Route path="eval/runs/:id" element={<EvalRun />} />
         <Route path="eval/compare" element={<EvalCompare />} />
-        <Route path="settings" element={<Placeholder title="系統設定" />} />
+        <Route path="settings" element={<SettingsRoute />} />
         <Route path="api-keys" element={<Placeholder title="API 金鑰" />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

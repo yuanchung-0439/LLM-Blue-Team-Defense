@@ -19,6 +19,7 @@ from app.db.models import Request, SecurityEvent
 from app.db.session import async_session_factory
 from app.guards.base import Action, GuardResult, Stage
 from app.pipeline.context import GuardContext
+from app.services.redaction import redact_for_storage
 
 logger = logging.getLogger(__name__)
 EVENTS_CHANNEL = "events:new"
@@ -67,9 +68,9 @@ async def _persist_rows(
             source=source,
             model=model_name,
             policy_version_id=_policy_version_id(ctx.policy),
-            input_redacted=ctx.current_text,
+            input_redacted=await redact_for_storage(ctx.content_text),
             input_hash=hashlib.sha256(ctx.original_text.encode("utf-8")).hexdigest(),
-            output_redacted=ctx.llm_output,
+            output_redacted=await redact_for_storage(ctx.llm_output),
             decision=(worst.action if worst else Action.ALLOW).value,
             blocked_stage=(worst.stage.value if worst and worst.action is Action.BLOCK else None),
             attack_category=_category(worst),

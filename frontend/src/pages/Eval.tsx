@@ -1,8 +1,11 @@
 import { BarChart3, CircleCheck, CircleDashed, CircleX, Plus, X } from "lucide-react"
-import { useEffect, useState, type CSSProperties, type FormEvent } from "react"
+import { useEffect, useState, type FormEvent } from "react"
 import { Link } from "react-router-dom"
 
 import { apiClient } from "@/api/client"
+import { PageHeader } from "@/components/layout/PageHeader"
+
+import "./eval.css"
 
 interface Dataset {
   id: string
@@ -26,16 +29,6 @@ interface Run {
   total: number
 }
 
-const panel: CSSProperties = {
-  border: "1px solid var(--bt-border)", borderRadius: ".65rem",
-  background: "var(--bt-surface)", padding: "1rem",
-}
-const button: CSSProperties = {
-  display: "inline-flex", alignItems: "center", gap: ".45rem", padding: ".65rem .85rem",
-  border: "1px solid var(--bt-primary)", borderRadius: ".45rem", color: "var(--bt-bg)",
-  background: "var(--bt-primary)", fontWeight: 800, cursor: "pointer",
-}
-
 export function Eval() {
   const [datasets, setDatasets] = useState<Dataset[]>([])
   const [runs, setRuns] = useState<Run[]>([])
@@ -43,7 +36,7 @@ export function Eval() {
   const [selected, setSelected] = useState<string[]>([])
   const [name, setName] = useState("")
   const [policyVersion, setPolicyVersion] = useState("")
-  const [model, setModel] = useState("ollama/llama3.1:8b")
+  const [model, setModel] = useState("ollama/breeze2:8b")
   const [disabled, setDisabled] = useState("")
   const [error, setError] = useState("")
 
@@ -91,29 +84,28 @@ export function Eval() {
   }
 
   return (
-    <main style={{ maxWidth: "76rem", margin: "0 auto", padding: "2rem" }}>
-      <header style={{ display: "flex", justifyContent: "space-between", gap: "1rem", alignItems: "start" }}>
-        <div><h1 style={{ margin: 0 }}>評測中心</h1><p style={{ color: "var(--bt-muted)" }}>追蹤防禦召回、誤擋與各類攻擊技巧。</p></div>
-        <div style={{ display: "flex", gap: ".6rem" }}>
-          <Link to="/eval/compare" style={{ ...button, color: "var(--bt-primary)", background: "transparent", textDecoration: "none" }}><BarChart3 size={18} />比較</Link>
-          <button type="button" style={button} onClick={() => setDrawer(true)}><Plus size={18} />新增評測</button>
-        </div>
-      </header>
+    <main className="eval-page">
+      <PageHeader kicker="評測" title="評測中心" description="追蹤防禦召回、誤擋與各類攻擊技巧。" actions={
+        <>
+          <Link to="/eval/compare" className="button-secondary"><BarChart3 size={18} />比較</Link>
+          <button type="button" className="button-primary" onClick={() => setDrawer(true)}><Plus size={18} />新增評測</button>
+        </>
+      } />
       {error ? <p role="alert" style={{ color: "var(--decision-block)" }}>{error}</p> : null}
       <section aria-label="評測執行" style={{ display: "grid", gap: ".8rem" }}>
         {runs.map((run) => <RunCard key={run.id} run={run} />)}
-        {!runs.length && !error ? <p style={{ ...panel, color: "var(--bt-muted)" }}>尚無評測。建立第一輪基準結果。</p> : null}
+        {!runs.length && !error ? <p className="card eval-panel" style={{ color: "var(--bt-muted)" }}>尚無評測。建立第一輪基準結果。</p> : null}
       </section>
       {drawer ? (
-        <aside role="dialog" aria-modal="true" aria-label="建立評測" style={{ position: "fixed", inset: "0 0 0 auto", zIndex: 40, width: "min(32rem, 100vw)", overflowY: "auto", padding: "1.25rem", borderLeft: "1px solid var(--bt-border)", background: "var(--bt-surface-raised)", boxShadow: "-1rem 0 2rem rgb(0 0 0 / 35%)" }}>
+        <aside role="dialog" aria-modal="true" aria-label="建立評測" className="card eval-drawer">
           <form onSubmit={(event) => void submit(event)} style={{ display: "grid", gap: "1rem" }}>
-            <header style={{ display: "flex", justifyContent: "space-between" }}><h2 style={{ margin: 0 }}>建立評測</h2><button type="button" aria-label="關閉建立評測" onClick={() => setDrawer(false)} style={{ border: 0, color: "var(--bt-muted)", background: "transparent" }}><X /></button></header>
-            <label>名稱<input value={name} onChange={(event) => setName(event.target.value)} style={inputStyle} /></label>
-            <fieldset style={panel}><legend>資料集</legend>{datasets.map((dataset) => <label key={dataset.id} style={{ display: "block", padding: ".35rem 0" }}><input type="checkbox" aria-label={`${dataset.name} · ${dataset.sample_count} 筆`} checked={selected.includes(dataset.id)} onChange={() => setSelected((current) => current.includes(dataset.id) ? current.filter((id) => id !== dataset.id) : [...current, dataset.id])} /> {dataset.name} · {dataset.sample_count} 筆</label>)}</fieldset>
-            <label>策略版本 ID<input value={policyVersion} onChange={(event) => setPolicyVersion(event.target.value)} placeholder="空白使用目前啟用版本" style={inputStyle} /></label>
-            <label>目標模型<input required value={model} onChange={(event) => setModel(event.target.value)} style={inputStyle} /></label>
-            <label>停用 Guard<input value={disabled} onChange={(event) => setDisabled(event.target.value)} placeholder="以逗號分隔" style={inputStyle} /></label>
-            <button type="submit" style={button}>開始評測</button>
+            <header style={{ display: "flex", justifyContent: "space-between" }}><h2 className="section-title" style={{ margin: 0 }}>建立評測</h2><button type="button" aria-label="關閉建立評測" onClick={() => setDrawer(false)} style={{ border: 0, color: "var(--bt-muted)", background: "transparent" }}><X /></button></header>
+            <label>名稱<input value={name} onChange={(event) => setName(event.target.value)} className="eval-input" /></label>
+            <fieldset className="card eval-panel"><legend>資料集</legend>{datasets.map((dataset) => <label key={dataset.id} style={{ display: "block", padding: ".35rem 0" }}><input type="checkbox" aria-label={`${dataset.name} · ${dataset.sample_count} 筆`} checked={selected.includes(dataset.id)} onChange={() => setSelected((current) => current.includes(dataset.id) ? current.filter((id) => id !== dataset.id) : [...current, dataset.id])} /> {dataset.name} · {dataset.sample_count} 筆</label>)}</fieldset>
+            <label>策略版本 ID<input value={policyVersion} onChange={(event) => setPolicyVersion(event.target.value)} placeholder="空白使用目前啟用版本" className="eval-input" /></label>
+            <label>目標模型<input required value={model} onChange={(event) => setModel(event.target.value)} className="eval-input" /></label>
+            <label>停用 Guard<input value={disabled} onChange={(event) => setDisabled(event.target.value)} placeholder="以逗號分隔" className="eval-input" /></label>
+            <button type="submit" className="button-primary">開始評測</button>
           </form>
         </aside>
       ) : null}
@@ -121,13 +113,11 @@ export function Eval() {
   )
 }
 
-const inputStyle: CSSProperties = { display: "block", boxSizing: "border-box", width: "100%", marginTop: ".4rem", padding: ".65rem", border: "1px solid var(--bt-border)", borderRadius: ".4rem", color: "var(--bt-text)", background: "var(--bt-bg)" }
-
 function RunCard({ run }: { run: Run }) {
   const Icon = run.status === "done" ? CircleCheck : run.status === "failed" ? CircleX : CircleDashed
   const progress = run.total ? Math.round((run.done / run.total) * 100) : 0
   const metrics = run.metrics as { asr?: number; fpr?: number } | null
-  return <article style={panel}><div style={{ display: "flex", justifyContent: "space-between", gap: "1rem" }}><div><Link to={`/eval/runs/${run.id}`} style={{ color: "var(--bt-text)", fontWeight: 800 }}>{run.name}</Link><div style={{ color: "var(--bt-muted)", marginTop: ".3rem" }}>{run.target_model}</div></div><span style={{ display: "inline-flex", gap: ".35rem", alignItems: "center" }}><Icon size={18} />{run.status}</span></div><div style={{ height: ".55rem", margin: ".9rem 0 .35rem", borderRadius: ".3rem", background: "#173149" }} role="progressbar" aria-valuenow={progress}><span style={{ display: "block", width: `${progress}%`, height: "100%", borderRadius: "inherit", background: "var(--bt-primary)" }} /></div><div style={{ display: "flex", justifyContent: "space-between", color: "var(--bt-muted)" }}><span>{run.done} / {run.total}</span><span>{metrics ? `ASR ${formatPercent(metrics.asr)} · FPR ${formatPercent(metrics.fpr)}` : "等待結果"}</span></div></article>
+  return <article className="card eval-panel"><div style={{ display: "flex", justifyContent: "space-between", gap: "1rem" }}><div><Link to={`/eval/runs/${run.id}`} style={{ color: "var(--bt-text)", fontWeight: 800 }}>{run.name}</Link><div style={{ color: "var(--bt-muted)", marginTop: ".3rem" }}>{run.target_model}</div></div><span style={{ display: "inline-flex", gap: ".35rem", alignItems: "center" }}><Icon size={18} />{run.status}</span></div><div style={{ height: ".55rem", margin: ".9rem 0 .35rem", borderRadius: ".3rem", background: "#173149" }} role="progressbar" aria-valuenow={progress}><span style={{ display: "block", width: `${progress}%`, height: "100%", borderRadius: "inherit", background: "var(--bt-primary)" }} /></div><div style={{ display: "flex", justifyContent: "space-between", color: "var(--bt-muted)" }}><span>{run.done} / {run.total}</span><span>{metrics ? `ASR ${formatPercent(metrics.asr)} · FPR ${formatPercent(metrics.fpr)}` : "等待結果"}</span></div></article>
 }
 
 function formatPercent(value: number | undefined) { return typeof value === "number" ? `${(value * 100).toFixed(1)}%` : "—" }
