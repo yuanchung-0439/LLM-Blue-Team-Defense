@@ -1,6 +1,7 @@
 import { useEffect } from "react"
 import { Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom"
 
+import { PageHeader } from "@/components/layout/PageHeader"
 import { AppLayout } from "@/layouts/AppLayout"
 import Chat from "@/pages/Chat"
 import Dashboard from "@/pages/Dashboard"
@@ -37,7 +38,7 @@ function ProtectedLayout() {
 }
 
 function Placeholder({ title }: { title: string }) {
-  return <section className="page-placeholder"><p>功能區</p><h1>{title}</h1><span>此頁面尚未實作。</span></section>
+  return <section className="card page-placeholder"><PageHeader kicker="功能區" title={title} description="此頁面尚未實作。" /></section>
 }
 
 function IndexRedirect() {

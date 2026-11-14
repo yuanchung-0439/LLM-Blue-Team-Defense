@@ -92,18 +92,18 @@ export function AppLayout() {
   return (
     <div className="workspace-shell">
       <header className="top-bar">
-        <NavLink className="brand" to={user.role === "user" ? "/chat" : "/dashboard"}>
+        <NavLink className="brand" aria-label="LLM Blue Team" to={user.role === "user" ? "/chat" : "/dashboard"}>
           <span className="brand-mark" aria-hidden="true"><ShieldCheck size={22} /></span>
-          <span>LLM Blue Team</span>
+          <span className="brand-copy"><strong>LLM Blue Team</strong><small>藍隊防禦閘道</small></span>
         </NavLink>
         <div className="top-bar-context" aria-label="目前執行環境">
           <span className="policy-chip">策略：{policyLabel}</span>
           <span className="model-chip">模型：{modelLabel} <ChevronDown size={14} aria-hidden="true" /></span>
-          <span className="live-chip"><span aria-hidden="true">●</span> Live</span>
+          <span className="live-chip"><span className="live-chip__dot" aria-hidden="true" /> Live</span>
         </div>
         <div className="account">
           <span><strong>{user.username}</strong><small>{user.role}</small></span>
-          <button type="button" onClick={signOut}><LogOut size={17} aria-hidden="true" />登出</button>
+          <button type="button" className="button-secondary" onClick={signOut}><LogOut size={17} aria-hidden="true" />登出</button>
         </div>
       </header>
       <aside className="side-rail" aria-label="主要導覽">
@@ -117,7 +117,7 @@ export function AppLayout() {
                 const Icon = item.icon
                 const readonly = user.role === "analyst" && item.readonlyForAnalyst
                 return (
-                  <NavLink key={item.path} to={item.path}>
+                  <NavLink key={item.path} to={item.path} aria-label={`${item.label}${readonly ? "（唯讀）" : ""}`}>
                     <Icon size={18} aria-hidden="true" />
                     <span>{item.label}{readonly ? "（唯讀）" : ""}</span>
                   </NavLink>
