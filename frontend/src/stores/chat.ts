@@ -1,15 +1,18 @@
 import { create } from "zustand"
-import { persist } from "zustand/middleware"
 
 import type { GuardSummary, RedactionSpan } from "@/api/types"
 
 export const UNFINISHED_INPUT = "（未完成）"
+export const UNSAVED_INPUT = "（未經遮罩，未保存原文）"
 const NEW_CONVERSATION = "新對話"
+
+window.localStorage.removeItem("bt-chat-v1")
 
 export interface ChatMessageView {
   id: string
   role: "user" | "assistant"
   text: string
+  displayText?: string
   status: "checking" | "streaming" | "done" | "blocked" | "error"
   requestId?: string
   redactions?: RedactionSpan[]
@@ -23,14 +26,36 @@ export interface Conversation {
   messages: ChatMessageView[]
 }
 
-interface ChatState {
+interface SavedChat {
   conversations: Conversation[]
   activeId: string | null
+}
+
+interface ChatState extends SavedChat {
+  accountId: string | null
+  setAccount: (id: string | null) => void
   newConversation: () => string
   selectConversation: (id: string) => void
   appendMessage: (convId: string, message: ChatMessageView) => void
   updateMessage: (convId: string, msgId: string, patch: Partial<ChatMessageView>) => void
   deleteConversation: (id: string) => void
+}
+
+function storageKey(accountId: string) {
+  return `bt-chat-v2:${accountId}`
+}
+
+function loadChat(accountId: string | null): SavedChat {
+  const empty = { conversations: [], activeId: null }
+  const saved = accountId && window.localStorage.getItem(storageKey(accountId))
+  if (!saved) return empty
+  try {
+    const data = JSON.parse(saved) as SavedChat | null
+    if (Array.isArray(data?.conversations)) return data
+  } catch {
+    // 儲存資料損毀時，從空白對話開始。
+  }
+  return empty
 }
 
 function updateConversation(
@@ -48,13 +73,17 @@ function persistMessage(message: ChatMessageView): ChatMessageView {
   if (message.role === "assistant" && message.status === "streaming") {
     return { ...message, text: "", status: "error" }
   }
-  return message
+  return { ...message, displayText: undefined }
 }
 
-export const useChatStore = create<ChatState>()(persist(
-  (set) => ({
+export const useChatStore = create<ChatState>(
+  (set, get) => ({
     conversations: [],
     activeId: null,
+    accountId: null,
+    setAccount: (accountId) => {
+      if (accountId !== get().accountId) set({ accountId, ...loadChat(accountId) })
+    },
     newConversation: () => {
       const id = crypto.randomUUID()
       set((state) => ({
@@ -83,7 +112,7 @@ export const useChatStore = create<ChatState>()(persist(
         const firstChecked = conversation.title === NEW_CONVERSATION
           ? messages.find((message) => message.role === "user" && message.status === "done" && message.text.trim())
           : undefined
-        // 標題只取已由伺服器確認的文字。
+        // 標題使用可保存的訊息文字。
         const title = firstChecked ? Array.from(firstChecked.text.trim()).slice(0, 30).join("") : conversation.title
         return { ...conversation, title, messages }
       }),
@@ -94,14 +123,18 @@ export const useChatStore = create<ChatState>()(persist(
       return { conversations, activeId }
     }),
   }),
-  {
-    name: "bt-chat-v1",
-    partialize: ({ conversations, activeId }) => ({
-      activeId,
-      conversations: conversations.map((conversation) => ({
-        ...conversation,
-        messages: conversation.messages.map(persistMessage),
-      })),
-    }),
-  },
-))
+)
+
+useChatStore.subscribe(({ accountId, conversations, activeId }, previous) => {
+  if (!accountId || accountId !== previous.accountId) return
+  if (conversations === previous.conversations && activeId === previous.activeId) return
+
+  const saved: SavedChat = {
+    activeId,
+    conversations: conversations.map((conversation) => ({
+      ...conversation,
+      messages: conversation.messages.map(persistMessage),
+    })),
+  }
+  window.localStorage.setItem(storageKey(accountId), JSON.stringify(saved))
+})

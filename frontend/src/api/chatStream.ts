@@ -5,7 +5,7 @@ import type { ChatChunk, GuardSummary } from "@/api/types"
 import { useAuthStore } from "@/stores/auth"
 
 export interface ChatRequestBody {
-  model: string
+  model?: string
   messages: { role: "user" | "assistant"; content: string }[]
   x_guard?: { session_id: string }
 }
@@ -60,7 +60,9 @@ export async function streamChat(
       signal,
       openWhenHidden: true,
       async onopen(response) {
-        if (response.status === 401) window.dispatchEvent(new CustomEvent(UNAUTHORIZED_EVENT))
+        if (response.status === 401 && token === useAuthStore.getState().token) {
+          window.dispatchEvent(new CustomEvent(UNAUTHORIZED_EVENT))
+        }
         const contentType = response.headers.get("content-type")
         // 限流拒答使用相容的 JSON 格式，沒有串流片段。
         if (response.status === 429 && contentType?.startsWith("application/json")) {
