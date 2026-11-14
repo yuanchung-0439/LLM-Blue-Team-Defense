@@ -58,30 +58,32 @@ export function LiveEventFeed() {
   })
 
   return (
-    <section className="dashboard-panel dashboard-feed" aria-labelledby="dashboard-events">
-      <header>
-        <h2 id="dashboard-events">即時事件</h2>
-        <p className="dashboard-connection" data-status={status} role="status">
-          <Radio size={15} aria-hidden="true" />{connectionLabel[status]}
-        </p>
-      </header>
-      {events.length ? (
-        <ul className="dashboard-events">
-          {events.map((event) => (
-            <li key={event.request_id}>
-              <Link to={`/events/${encodeURIComponent(event.request_id)}`}>
-                <span className="dashboard-event-details">
-                  <strong>{event.category}</strong>
-                  <small>{event.stage} · {event.guard}</small>
-                </span>
-                <DecisionBadge action={event.decision} size="sm" />
-                <ChevronRight size={16} aria-hidden="true" />
-              </Link>
-            </li>
-          ))}
-        </ul>
-      ) : <p className="dashboard-muted">尚未收到事件</p>}
+    <>
+      <section className="card dashboard-panel dashboard-feed" aria-labelledby="dashboard-events">
+        <header>
+          <h2 className="section-title" id="dashboard-events">即時事件</h2>
+          <p className="dashboard-connection" data-status={status} role="status">
+            <Radio size={15} aria-hidden="true" />{connectionLabel[status]}
+          </p>
+        </header>
+        {events.length ? (
+          <ul className="dashboard-events">
+            {events.map((event) => (
+              <li key={event.request_id}>
+                <Link to={`/events/${encodeURIComponent(event.request_id)}`}>
+                  <span className="dashboard-event-details">
+                    <strong>{event.category}</strong>
+                    <small>{event.stage} · {event.guard}</small>
+                  </span>
+                  <DecisionBadge action={event.decision} size="sm" />
+                  <ChevronRight size={16} aria-hidden="true" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        ) : <p className="dashboard-muted">尚未收到事件</p>}
+      </section>
       <LiveToast items={toasts} onDismiss={(id) => setToasts((current) => current.filter((item) => item.id !== id))} />
-    </section>
+    </>
   )
 }

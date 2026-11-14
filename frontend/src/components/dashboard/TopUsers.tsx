@@ -2,8 +2,8 @@ import type { TopUserMetric } from "@/api/types"
 
 export function TopUsers({ users }: { users?: TopUserMetric[] }) {
   return (
-    <section className="dashboard-panel" aria-labelledby="dashboard-users">
-      <h2 id="dashboard-users">高風險使用者</h2>
+    <section className="card dashboard-panel" aria-labelledby="dashboard-users">
+      <h2 className="section-title" id="dashboard-users">高風險使用者</h2>
       {users?.length ? (
         <div className="dashboard-table-scroll">
           <table className="dashboard-table" aria-labelledby="dashboard-users">

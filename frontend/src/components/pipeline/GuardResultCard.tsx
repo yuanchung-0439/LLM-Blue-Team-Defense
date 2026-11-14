@@ -40,7 +40,7 @@ export function GuardResultCard({ result, threshold }: GuardResultCardProps) {
   const score = result.score == null ? null : bounded(result.score)
   const marker = threshold == null ? null : bounded(threshold)
   return (
-    <article className="guard-result-card">
+    <article className="card guard-result-card">
       <header className="guard-result-card__header">
         <div>
           <h3>{result.guard}</h3>

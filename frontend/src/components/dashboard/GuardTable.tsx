@@ -2,8 +2,8 @@ import type { GuardMetric } from "@/api/types"
 
 export function GuardTable({ guards }: { guards?: GuardMetric[] }) {
   return (
-    <section className="dashboard-panel" aria-labelledby="dashboard-guards">
-      <h2 id="dashboard-guards">Guard 指標</h2>
+    <section className="card dashboard-panel" aria-labelledby="dashboard-guards">
+      <h2 className="section-title" id="dashboard-guards">Guard 指標</h2>
       {guards?.length ? (
         <div className="dashboard-table-scroll">
           <table className="dashboard-table" aria-labelledby="dashboard-guards">

@@ -13,25 +13,25 @@ export function BlockRateChart({ points, interval }: { points?: TimeseriesPoint[
   })) : []
 
   return (
-    <section className="dashboard-panel" aria-labelledby="dashboard-trend">
-      <h2 id="dashboard-trend">攔截率趨勢</h2>
+    <section className="card dashboard-panel" aria-labelledby="dashboard-trend">
+      <h2 className="section-title" id="dashboard-trend">攔截率趨勢</h2>
       {data.length ? (
         <div className="dashboard-chart" role="group" aria-label="攔截率折線圖">
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={data} accessibilityLayer margin={{ top: 12, right: 16, bottom: 0, left: 0 }}>
-              <CartesianGrid vertical={false} stroke="var(--bt-border)" />
+              <CartesianGrid vertical={false} stroke="var(--bt-chart-grid)" />
               <XAxis
                 dataKey="timestamp"
                 tickFormatter={(value: string) => (interval === "1d" ? dates : hours).format(new Date(value))}
                 tick={{ fill: "var(--bt-muted)", fontSize: 12 }}
-                stroke="var(--bt-border)"
+                stroke="var(--bt-chart-grid)"
                 minTickGap={24}
               />
               <YAxis
                 domain={[0, 100]}
                 tickFormatter={(value: number) => `${value}%`}
                 tick={{ fill: "var(--bt-muted)", fontSize: 12 }}
-                stroke="var(--bt-border)"
+                stroke="var(--bt-chart-grid)"
                 width={46}
               />
               <Tooltip
@@ -39,7 +39,7 @@ export function BlockRateChart({ points, interval }: { points?: TimeseriesPoint[
                 formatter={(value: number) => [`${value.toFixed(1)}%`, "攔截率"]}
                 wrapperClassName="dashboard-tooltip"
               />
-              <Line dataKey="rate" stroke="var(--bt-primary)" strokeWidth={2} dot={data.length === 1} />
+              <Line dataKey="rate" stroke="var(--bt-chart-rose)" strokeWidth={2} dot={data.length === 1} />
             </LineChart>
           </ResponsiveContainer>
         </div>

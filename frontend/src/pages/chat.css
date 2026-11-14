@@ -1,22 +1,14 @@
-.chat-page { max-width: 96rem; margin: 0 auto; }
+.chat-page { display: grid; gap: 1rem; max-width: 96rem; margin: 0 auto; }
 .chat-page button { cursor: pointer; }
 .chat-page button:disabled { cursor: default; opacity: .55; }
 .chat-page textarea { font: inherit; outline-color: var(--bt-focus); outline-offset: 3px; }
 .chat-page a { color: var(--bt-primary); text-underline-offset: .2em; }
 .chat-page button svg, .chat-message-status svg { width: 1rem; height: 1rem; flex: none; }
-.chat-heading { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin-bottom: 1rem; }
-.chat-heading h1 { margin: 0; font-size: clamp(1.4rem, 3vw, 1.8rem); font-weight: 700; }
 .chat-layout {
   display: grid;
   grid-template-columns: minmax(9rem, .8fr) minmax(0, 3fr) minmax(12rem, 1fr);
   gap: 1rem;
   align-items: start;
-}
-.chat-conversations, .chat-thread, .chat-protection {
-  min-width: 0;
-  background: var(--bt-surface);
-  border: 1px solid var(--bt-border);
-  border-radius: .75rem;
 }
 .chat-conversations, .chat-protection { padding: 1rem; }
 .chat-conversations h2, .chat-protection h2 { margin: 0 0 .75rem; font-size: 1rem; font-weight: 700; }
@@ -36,17 +28,6 @@
 .chat-conversations [aria-current="true"] { color: var(--bt-primary); }
 .chat-delete { color: var(--bt-muted); padding: .35rem; }
 .chat-delete:hover { color: var(--decision-block); }
-.chat-new, .chat-composer button, .chat-panel-toggle, .chat-message-status button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: .35rem;
-  padding: .45rem .7rem;
-  border: 1px solid var(--bt-border);
-  border-radius: .45rem;
-  background: var(--bt-surface-raised);
-  color: var(--bt-primary);
-}
 .chat-thread { display: grid; grid-template-rows: minmax(0, 1fr) auto; height: min(72dvh, 48rem); min-height: 23rem; }
 .chat-log {
   display: flex;
@@ -63,7 +44,7 @@
   flex: none;
   border: 1px solid var(--bt-border);
   border-radius: .65rem;
-  background: var(--bt-bg);
+  background: var(--bt-input);
 }
 .chat-message--user { align-self: flex-end; background: var(--bt-surface-raised); }
 .chat-message--checking, .chat-muted, .chat-message-status { color: var(--bt-muted); }
@@ -100,7 +81,7 @@
   resize: vertical;
   border: 1px solid var(--bt-border);
   border-radius: .45rem;
-  background: var(--bt-bg);
+  background: var(--bt-input);
   color: var(--bt-text);
 }
 .chat-protection { overflow-wrap: anywhere; }

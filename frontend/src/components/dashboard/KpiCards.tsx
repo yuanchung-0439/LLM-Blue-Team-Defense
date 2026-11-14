@@ -20,8 +20,8 @@ export function KpiCards({ summary }: { summary?: SummaryResponse }) {
   return (
     <dl className="dashboard-kpis" aria-label="請求概況">
       {cards.map(({ label, icon: Icon, value }) => (
-        <div className="dashboard-panel dashboard-kpi" key={label}>
-          <dt><Icon size={18} aria-hidden="true" />{label}</dt>
+        <div className="card dashboard-panel dashboard-kpi" key={label}>
+          <dt><span className="dashboard-kpi__icon" aria-hidden="true"><Icon size={19} /></span>{label}</dt>
           <dd>{value}</dd>
         </div>
       ))}
