@@ -1,127 +1,183 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="850" viewBox="0 0 1280 850">
-<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#334155"/></marker></defs>
-<rect width="1280" height="850" fill="#f8fafc"/>
-<text x="30" y="44" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="22" font-weight="700" fill="#0f172a" text-anchor="start">LLM 藍隊防禦閘道　系統架構</text>
-<text x="30" y="68" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="13" font-weight="400" fill="#475569" text-anchor="start">每次對話在送進模型前、模型回答後各檢查一次；策略可即時調整，判斷結果全部寫入稽核紀錄</text>
-<rect x="30" y="150" width="190" height="150" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-width="1.6"/>
-<text x="44" y="176" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="15" font-weight="700" fill="#0f172a" text-anchor="start">應用程式</text>
-<text x="44" y="200" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#334155" text-anchor="start">客服聊天前端、內部系統</text>
-<text x="44" y="220" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#334155" text-anchor="start">相容 OpenAI Chat</text>
-<text x="44" y="240" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#334155" text-anchor="start">Completions 格式</text>
-<text x="44" y="260" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#334155" text-anchor="start">POST /v1/chat/completions</text>
-<rect x="30" y="548" width="190" height="92" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-width="1.6"/>
-<text x="44" y="574" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="15" font-weight="700" fill="#0f172a" text-anchor="start">管理後台</text>
-<text x="44" y="598" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#334155" text-anchor="start">React + Vite</text>
-<text x="44" y="618" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#334155" text-anchor="start">演練台・策略・詞庫・評測</text>
-<rect x="250" y="92" width="760" height="568" rx="14" fill="#ffffff" stroke="#1e3a8a" stroke-width="2.2"/>
-<text x="268" y="118" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="15" font-weight="700" fill="#1e3a8a" text-anchor="start">Guard Gateway（FastAPI）</text>
-<text x="992" y="118" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="11.5" font-weight="400" fill="#64748b" text-anchor="end">同層 Guard 平行執行　BLOCK 時短路不呼叫模型</text>
-<rect x="272" y="140" width="222" height="176" rx="10" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.6"/>
-<text x="286" y="166" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="15" font-weight="700" fill="#1d4ed8" text-anchor="start">① Input</text>
-<text x="286" y="190" font-family="'SFMono-Regular',Menlo,Consolas,monospace" font-size="12" font-weight="600" fill="#0f172a" text-anchor="start">input.normalize</text>
-<text x="286" y="206" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="11.5" font-weight="400" fill="#475569" text-anchor="start">NFKC、零寬字元、同形字、簡轉繁</text>
-<text x="286" y="228" font-family="'SFMono-Regular',Menlo,Consolas,monospace" font-size="12" font-weight="600" fill="#0f172a" text-anchor="start">input.size / rate_limit</text>
-<text x="286" y="244" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="11.5" font-weight="400" fill="#475569" text-anchor="start">長度上限、Redis 限流</text>
-<text x="286" y="266" font-family="'SFMono-Regular',Menlo,Consolas,monospace" font-size="12" font-weight="600" fill="#0f172a" text-anchor="start">input.injection_rules</text>
-<text x="286" y="282" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="11.5" font-weight="400" fill="#475569" text-anchor="start">32 條中英規則快篩</text>
-<rect x="517" y="140" width="222" height="176" rx="10" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.6"/>
-<text x="531" y="166" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="15" font-weight="700" fill="#1d4ed8" text-anchor="start">② DLP</text>
-<text x="531" y="190" font-family="'SFMono-Regular',Menlo,Consolas,monospace" font-size="12" font-weight="600" fill="#0f172a" text-anchor="start">dlp.pii</text>
-<text x="531" y="206" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="11.5" font-weight="400" fill="#475569" text-anchor="start">Presidio + 台灣個資辨識器</text>
-<text x="531" y="228" font-family="'SFMono-Regular',Menlo,Consolas,monospace" font-size="12" font-weight="600" fill="#0f172a" text-anchor="start">dlp.keyword</text>
-<text x="531" y="244" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="11.5" font-weight="400" fill="#475569" text-anchor="start">Aho-Corasick 機密詞庫</text>
-<text x="531" y="266" font-family="'SFMono-Regular',Menlo,Consolas,monospace" font-size="12" font-weight="600" fill="#0f172a" text-anchor="start">dlp.secrets</text>
-<text x="531" y="282" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="11.5" font-weight="400" fill="#475569" text-anchor="start">金鑰、Token、連線字串</text>
-<rect x="762" y="140" width="226" height="176" rx="10" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.6"/>
-<text x="776" y="166" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="15" font-weight="700" fill="#1d4ed8" text-anchor="start">③ Prompt</text>
-<text x="776" y="190" font-family="'SFMono-Regular',Menlo,Consolas,monospace" font-size="12" font-weight="600" fill="#0f172a" text-anchor="start">prompt.injection</text>
-<text x="776" y="206" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="11.5" font-weight="400" fill="#475569" text-anchor="start">Prompt Guard 2・自訓練 mDeBERTa</text>
-<text x="776" y="228" font-family="'SFMono-Regular',Menlo,Consolas,monospace" font-size="12" font-weight="600" fill="#0f172a" text-anchor="start">prompt.judge</text>
-<text x="776" y="244" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="11.5" font-weight="400" fill="#475569" text-anchor="start">灰色地帶交給 LLM-as-Judge</text>
-<text x="776" y="266" font-family="'SFMono-Regular',Menlo,Consolas,monospace" font-size="12" font-weight="600" fill="#0f172a" text-anchor="start">prompt.template / canary</text>
-<text x="776" y="282" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="11.5" font-weight="400" fill="#475569" text-anchor="start">輸入隔離、canary 字串</text>
-<path d="M494,228 H515" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#arr)"/>
-<path d="M739,228 H760" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#arr)"/>
-<rect x="517" y="338" width="471" height="136" rx="10" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.6"/>
-<text x="531" y="364" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="15" font-weight="700" fill="#15803d" text-anchor="start">⑥ Output</text>
-<text x="531" y="388" font-family="'SFMono-Regular',Menlo,Consolas,monospace" font-size="12" font-weight="600" fill="#0f172a" text-anchor="start">output.moderation</text>
-<text x="531" y="404" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="11.5" font-weight="400" fill="#475569" text-anchor="start">Llama Guard 3 內容安全</text>
-<text x="761" y="388" font-family="'SFMono-Regular',Menlo,Consolas,monospace" font-size="12" font-weight="600" fill="#0f172a" text-anchor="start">output.leak</text>
-<text x="761" y="404" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="11.5" font-weight="400" fill="#475569" text-anchor="start">系統提示洩漏偵測</text>
-<text x="531" y="430" font-family="'SFMono-Regular',Menlo,Consolas,monospace" font-size="12" font-weight="600" fill="#0f172a" text-anchor="start">output.keyword</text>
-<text x="531" y="446" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="11.5" font-weight="400" fill="#475569" text-anchor="start">輸出機密詞</text>
-<text x="761" y="430" font-family="'SFMono-Regular',Menlo,Consolas,monospace" font-size="12" font-weight="600" fill="#0f172a" text-anchor="start">output.pii</text>
-<text x="761" y="446" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="11.5" font-weight="400" fill="#475569" text-anchor="start">回應中的個資遮罩</text>
-<rect x="272" y="338" width="222" height="136" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-width="1.6"/>
-<text x="286" y="364" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="15" font-weight="700" fill="#0f172a" text-anchor="start">回應</text>
-<text x="286" y="388" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#334155" text-anchor="start">通過：回傳模型回答</text>
-<text x="286" y="408" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#334155" text-anchor="start">BLOCK：HTTP 200 安全拒答</text>
-<text x="286" y="428" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#334155" text-anchor="start">　finish_reason=content_filter</text>
-<text x="286" y="448" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#334155" text-anchor="start">串流：逐句檢查後送出</text>
-<path d="M517,406 H496" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#arr)"/>
-<rect x="272" y="490" width="716" height="44" rx="10" fill="#fff7ed" stroke="#ea580c" stroke-width="1.6"/>
-<text x="286" y="517" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="14" font-weight="700" fill="#c2410c" text-anchor="start">⑧ Runtime</text>
-<text x="380" y="517" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12.5" font-weight="400" fill="#334155" text-anchor="start">token 用量與每日預算・Session 風險累積：短時間內連續被擋，自動改用 strict 策略</text>
-<rect x="272" y="552" width="166" height="88" rx="10" fill="#f1f5f9" stroke="#64748b" stroke-width="1.6"/>
-<text x="284" y="580" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="14" font-weight="700" fill="#334155" text-anchor="start">Admin API</text>
-<text x="284" y="604" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="11.5" font-weight="400" fill="#475569" text-anchor="start">/api/v1 管理端點</text>
-<rect x="453" y="552" width="166" height="88" rx="10" fill="#f1f5f9" stroke="#64748b" stroke-width="1.6"/>
-<text x="465" y="580" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="14" font-weight="700" fill="#334155" text-anchor="start">策略引擎</text>
-<text x="465" y="604" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="11.5" font-weight="400" fill="#475569" text-anchor="start">版本化 JSON・熱更新</text>
-<rect x="634" y="552" width="166" height="88" rx="10" fill="#f1f5f9" stroke="#64748b" stroke-width="1.6"/>
-<text x="646" y="580" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="14" font-weight="700" fill="#334155" text-anchor="start">稽核與事件</text>
-<text x="646" y="604" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="11.5" font-weight="400" fill="#475569" text-anchor="start">遮罩文字 + SHA-256・SSE</text>
-<rect x="815" y="552" width="166" height="88" rx="10" fill="#f1f5f9" stroke="#64748b" stroke-width="1.6"/>
-<text x="827" y="580" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="14" font-weight="700" fill="#334155" text-anchor="start">評測 Runner</text>
-<text x="827" y="604" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="11.5" font-weight="400" fill="#475569" text-anchor="start">arq・ASR / TPR / FPR</text>
-<path d="M220,212 H270" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#arr)"/>
-<text x="245" y="204" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="11.5" font-weight="500" fill="#475569" text-anchor="middle">請求</text>
-<path d="M272,420 H240 V276 H222" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#arr)"/>
-<text x="234" y="352" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="11.5" font-weight="500" fill="#475569" text-anchor="end">回應</text>
-<path d="M220,594 H270" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#arr)"/>
-<rect x="1040" y="140" width="210" height="196" rx="10" fill="#ecfeff" stroke="#0891b2" stroke-width="1.6"/>
-<text x="1054" y="166" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="15" font-weight="700" fill="#0e7490" text-anchor="start">Ollama（本機）</text>
-<text x="1054" y="190" font-family="'SFMono-Regular',Menlo,Consolas,monospace" font-size="12" font-weight="600" fill="#0f172a" text-anchor="start">breeze2:8b</text>
-<text x="1054" y="206" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="11.5" font-weight="400" fill="#475569" text-anchor="start">回答使用者</text>
-<text x="1054" y="228" font-family="'SFMono-Regular',Menlo,Consolas,monospace" font-size="12" font-weight="600" fill="#0f172a" text-anchor="start">qwen3:4b-instruct</text>
-<text x="1054" y="244" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="11.5" font-weight="400" fill="#475569" text-anchor="start">LLM-as-Judge</text>
-<text x="1054" y="266" font-family="'SFMono-Regular',Menlo,Consolas,monospace" font-size="12" font-weight="600" fill="#0f172a" text-anchor="start">llama-guard3:1b</text>
-<text x="1054" y="282" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="11.5" font-weight="400" fill="#475569" text-anchor="start">輸出內容安全</text>
-<path d="M988,196 H1038" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#arr)"/>
-<text x="1013" y="188" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="11.5" font-weight="500" fill="#475569" text-anchor="middle">通過</text>
-<path d="M1040,300 H1016 V406 H990" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#arr)"/>
-<text x="1003" y="424" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="11.5" font-weight="500" fill="#475569" text-anchor="middle">回答</text>
-<rect x="1040" y="356" width="210" height="132" rx="10" fill="#ecfeff" stroke="#0891b2" stroke-width="1.6"/>
-<text x="1054" y="382" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="15" font-weight="700" fill="#0e7490" text-anchor="start">Hugging Face 模型</text>
-<text x="1054" y="406" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#334155" text-anchor="start">於閘道行程內預載</text>
-<text x="1054" y="426" font-family="'SFMono-Regular',Menlo,Consolas,monospace" font-size="12" font-weight="600" fill="#0f172a" text-anchor="start">Prompt Guard 2 86M</text>
-<text x="1054" y="448" font-family="'SFMono-Regular',Menlo,Consolas,monospace" font-size="12" font-weight="600" fill="#0f172a" text-anchor="start">DeBERTa v3 injection</text>
-<text x="1054" y="470" font-family="'SFMono-Regular',Menlo,Consolas,monospace" font-size="12" font-weight="600" fill="#0f172a" text-anchor="start">zh mDeBERTa（自訓練）</text>
-<rect x="1040" y="508" width="210" height="132" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-width="1.6" stroke-dasharray="6 5"/>
-<text x="1054" y="534" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="15" font-weight="700" fill="#64748b" text-anchor="start">規劃中</text>
-<text x="1054" y="558" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#334155" text-anchor="start">④ Retrieval：文件信任、間接注入</text>
-<text x="1054" y="578" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#334155" text-anchor="start">⑤ Tool：工具白名單、人工確認</text>
-<text x="1054" y="598" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#334155" text-anchor="start">⑦ Memory：使用者隔離、過期</text>
-<text x="1054" y="618" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#334155" text-anchor="start">（已完成設計，尚未實作）</text>
-<rect x="272" y="704" width="346" height="112" rx="10" fill="#faf5ff" stroke="#7c3aed" stroke-width="1.6"/>
-<text x="286" y="730" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="15" font-weight="700" fill="#6d28d9" text-anchor="start">PostgreSQL 16 + pgvector</text>
-<text x="286" y="754" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#334155" text-anchor="start">請求與各層判斷結果、安全事件、管理操作稽核</text>
-<text x="286" y="774" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#334155" text-anchor="start">策略版本、詞庫、注入規則、使用者與 API Key</text>
-<text x="286" y="794" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#334155" text-anchor="start">評測資料集與結果</text>
-<rect x="642" y="704" width="346" height="112" rx="10" fill="#faf5ff" stroke="#7c3aed" stroke-width="1.6"/>
-<text x="656" y="730" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="15" font-weight="700" fill="#6d28d9" text-anchor="start">Redis 7</text>
-<text x="656" y="754" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#334155" text-anchor="start">限流計數、Session 風險</text>
-<text x="656" y="774" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#334155" text-anchor="start">策略快取、詞庫熱更新 pub/sub</text>
-<text x="656" y="794" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#334155" text-anchor="start">評測工作佇列</text>
-<path d="M355,640 V702" fill="none" stroke="#7c3aed" stroke-width="1.8" stroke-dasharray="5 4" marker-end="url(#arr)"/>
-<path d="M536,640 V702" fill="none" stroke="#7c3aed" stroke-width="1.8" stroke-dasharray="5 4" marker-end="url(#arr)"/>
-<path d="M717,640 V702" fill="none" stroke="#7c3aed" stroke-width="1.8" stroke-dasharray="5 4" marker-end="url(#arr)"/>
-<path d="M898,640 V702" fill="none" stroke="#7c3aed" stroke-width="1.8" stroke-dasharray="5 4" marker-end="url(#arr)"/>
-<text x="1040" y="716" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="13" font-weight="700" fill="#334155" text-anchor="start">圖例</text>
-<line x1="1040" y1="736" x2="1080" y2="736" stroke="#334155" stroke-width="1.8"/>
-<text x="1090" y="740" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#475569" text-anchor="start">請求 / 回應流程</text>
-<line x1="1040" y1="760" x2="1080" y2="760" stroke="#7c3aed" stroke-width="1.8" stroke-dasharray="5 4"/>
-<text x="1090" y="764" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#475569" text-anchor="start">讀寫資料</text>
-<rect x="1040" y="776" width="40" height="18" rx="4" fill="#ffffff" stroke="#94a3b8" stroke-width="1.4" stroke-dasharray="6 5"/>
-<text x="1090" y="790" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#475569" text-anchor="start">尚未實作</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="1010" viewBox="0 0 1280 1010">
+<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#06182e"/><stop offset="1" stop-color="#020914"/></linearGradient><radialGradient id="halo1" cx="0.12" cy="0.05" r="0.55"><stop offset="0" stop-color="#0e4c78" stop-opacity="0.55"/><stop offset="1" stop-color="#0e4c78" stop-opacity="0"/></radialGradient><radialGradient id="halo2" cx="0.95" cy="0.95" r="0.5"><stop offset="0" stop-color="#0a5a7a" stop-opacity="0.45"/><stop offset="1" stop-color="#0a5a7a" stop-opacity="0"/></radialGradient><linearGradient id="card" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0c2740" stop-opacity="0.95"/><stop offset="1" stop-color="#071a2d" stop-opacity="0.95"/></linearGradient><linearGradient id="gw" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#082038" stop-opacity="0.75"/><stop offset="1" stop-color="#04111f" stop-opacity="0.75"/></linearGradient><linearGradient id="title" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#7fe7ff"/></linearGradient><pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M32 0 H0 V32" fill="none" stroke="#1b3d5c" stroke-opacity="0.35" stroke-width="1"/></pattern><filter id="glow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="5" result="b"/><feFlood flood-color="#22d3ee" flood-opacity="0.35"/><feComposite in2="b" operator="in"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#5fb7d6"/></marker><marker id="arrp" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a78bfa"/></marker><marker id="arra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#fbbf24"/></marker></defs>
+<rect width="1280" height="1010" fill="url(#bg)"/>
+<rect width="1280" height="1010" fill="url(#grid)"/>
+<rect width="1280" height="1010" fill="url(#halo1)"/>
+<rect width="1280" height="1010" fill="url(#halo2)"/>
+<text x="30" y="48" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="26" font-weight="800" fill="url(#title)" text-anchor="start">LLM 藍隊防禦閘道</text>
+<text x="262" y="48" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="26" font-weight="800" fill="#38d9f5" text-anchor="start">系統架構</text>
+<text x="30" y="74" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="13" font-weight="400" fill="#9cc3dc" text-anchor="start">全部容器化、可離線部署，資料不出內網。每次對話在送進模型前、模型回答後各檢查一次，判斷結果全部寫入稽核紀錄</text>
+<rect x="30" y="150" width="190" height="150" rx="12" fill="url(#card)" stroke="#1f5d80" stroke-width="1.4"/>
+<rect x="44" y="163" width="3" height="16" rx="1.5" fill="#38d9f5"/>
+<text x="54" y="176" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="15" font-weight="700" fill="#38d9f5" text-anchor="start">應用程式</text>
+<text x="46" y="202" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#9cc3dc" text-anchor="start">客服聊天前端、內部系統</text>
+<text x="46" y="222" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#9cc3dc" text-anchor="start">相容 OpenAI Chat</text>
+<text x="46" y="242" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#9cc3dc" text-anchor="start">Completions 格式</text>
+<text x="46" y="262" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#9cc3dc" text-anchor="start">POST /v1/chat/completions</text>
+<rect x="30" y="548" width="190" height="92" rx="12" fill="url(#card)" stroke="#1f5d80" stroke-width="1.4"/>
+<rect x="44" y="561" width="3" height="16" rx="1.5" fill="#38d9f5"/>
+<text x="54" y="574" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="15" font-weight="700" fill="#38d9f5" text-anchor="start">管理後台</text>
+<text x="46" y="600" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#9cc3dc" text-anchor="start">React + Vite（nginx）</text>
+<text x="46" y="620" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#9cc3dc" text-anchor="start">聊天・監控・演練・策略・評測</text>
+<rect x="250" y="92" width="760" height="568" rx="16" fill="url(#gw)" stroke="#1aa6c9" stroke-width="1.8" filter="url(#glow)"/>
+<text x="270" y="120" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="16" font-weight="800" fill="#e6f4ff" text-anchor="start">Guard Gateway</text>
+<text x="398" y="120" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="13" font-weight="500" fill="#38d9f5" text-anchor="start">FastAPI</text>
+<text x="990" y="120" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="11.5" font-weight="400" fill="#6f93ad" text-anchor="end">同層 Guard 平行執行・BLOCK 時短路不呼叫模型</text>
+<rect x="272" y="140" width="222" height="176" rx="12" fill="url(#card)" stroke="#1f5d80" stroke-width="1.4"/>
+<rect x="286" y="153" width="3" height="16" rx="1.5" fill="#38d9f5"/>
+<text x="296" y="166" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="15" font-weight="700" fill="#38d9f5" text-anchor="start">① Input</text>
+<text x="288" y="192" font-family="'SFMono-Regular',Menlo,Consolas,monospace" font-size="12" font-weight="600" fill="#e6f4ff" text-anchor="start">input.normalize</text>
+<text x="288" y="208" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="11.5" font-weight="400" fill="#9cc3dc" text-anchor="start">NFKC、零寬字元、同形字、簡轉繁</text>
+<text x="288" y="230" font-family="'SFMono-Regular',Menlo,Consolas,monospace" font-size="12" font-weight="600" fill="#e6f4ff" text-anchor="start">input.size / rate_limit</text>
+<text x="288" y="246" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="11.5" font-weight="400" fill="#9cc3dc" text-anchor="start">長度上限、Redis 限流</text>
+<text x="288" y="268" font-family="'SFMono-Regular',Menlo,Consolas,monospace" font-size="12" font-weight="600" fill="#e6f4ff" text-anchor="start">input.injection_rules</text>
+<text x="288" y="284" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="11.5" font-weight="400" fill="#9cc3dc" text-anchor="start">32 條中英規則快篩</text>
+<rect x="517" y="140" width="222" height="176" rx="12" fill="url(#card)" stroke="#1f5d80" stroke-width="1.4"/>
+<rect x="531" y="153" width="3" height="16" rx="1.5" fill="#38d9f5"/>
+<text x="541" y="166" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="15" font-weight="700" fill="#38d9f5" text-anchor="start">② DLP</text>
+<text x="533" y="192" font-family="'SFMono-Regular',Menlo,Consolas,monospace" font-size="12" font-weight="600" fill="#e6f4ff" text-anchor="start">dlp.pii</text>
+<text x="533" y="208" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="11.5" font-weight="400" fill="#9cc3dc" text-anchor="start">Presidio + 台灣個資 + 中文姓名</text>
+<text x="533" y="230" font-family="'SFMono-Regular',Menlo,Consolas,monospace" font-size="12" font-weight="600" fill="#e6f4ff" text-anchor="start">dlp.keyword</text>
+<text x="533" y="246" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="11.5" font-weight="400" fill="#9cc3dc" text-anchor="start">Aho-Corasick 機密詞庫</text>
+<text x="533" y="268" font-family="'SFMono-Regular',Menlo,Consolas,monospace" font-size="12" font-weight="600" fill="#e6f4ff" text-anchor="start">dlp.secrets</text>
+<text x="533" y="284" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="11.5" font-weight="400" fill="#9cc3dc" text-anchor="start">金鑰、Token、連線字串</text>
+<rect x="762" y="140" width="226" height="176" rx="12" fill="url(#card)" stroke="#1f5d80" stroke-width="1.4"/>
+<rect x="776" y="153" width="3" height="16" rx="1.5" fill="#38d9f5"/>
+<text x="786" y="166" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="15" font-weight="700" fill="#38d9f5" text-anchor="start">③ Prompt</text>
+<text x="778" y="192" font-family="'SFMono-Regular',Menlo,Consolas,monospace" font-size="12" font-weight="600" fill="#e6f4ff" text-anchor="start">prompt.injection</text>
+<text x="778" y="208" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="11.5" font-weight="400" fill="#9cc3dc" text-anchor="start">Prompt Guard 2・DeBERTa・mDeBERTa</text>
+<text x="778" y="230" font-family="'SFMono-Regular',Menlo,Consolas,monospace" font-size="12" font-weight="600" fill="#e6f4ff" text-anchor="start">prompt.judge</text>
+<text x="778" y="246" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="11.5" font-weight="400" fill="#9cc3dc" text-anchor="start">灰色地帶交給 LLM-as-Judge</text>
+<text x="778" y="268" font-family="'SFMono-Regular',Menlo,Consolas,monospace" font-size="12" font-weight="600" fill="#e6f4ff" text-anchor="start">prompt.template / canary</text>
+<text x="778" y="284" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="11.5" font-weight="400" fill="#9cc3dc" text-anchor="start">輸入隔離、canary 字串</text>
+<path d="M494,228 H515" fill="none" stroke="#5fb7d6" stroke-width="1.7" marker-end="url(#arr)"/>
+<path d="M739,228 H760" fill="none" stroke="#5fb7d6" stroke-width="1.7" marker-end="url(#arr)"/>
+<rect x="517" y="338" width="471" height="136" rx="12" fill="url(#card)" stroke="#22604a" stroke-width="1.4"/>
+<rect x="531" y="351" width="3" height="16" rx="1.5" fill="#4ade80"/>
+<text x="541" y="364" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="15" font-weight="700" fill="#4ade80" text-anchor="start">⑥ Output</text>
+<text x="533" y="390" font-family="'SFMono-Regular',Menlo,Consolas,monospace" font-size="12" font-weight="600" fill="#e6f4ff" text-anchor="start">output.moderation</text>
+<text x="533" y="406" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="11.5" font-weight="400" fill="#9cc3dc" text-anchor="start">Llama Guard 3 內容安全</text>
+<text x="763" y="390" font-family="'SFMono-Regular',Menlo,Consolas,monospace" font-size="12" font-weight="600" fill="#e6f4ff" text-anchor="start">output.leak</text>
+<text x="763" y="406" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="11.5" font-weight="400" fill="#9cc3dc" text-anchor="start">系統提示洩漏偵測</text>
+<text x="533" y="432" font-family="'SFMono-Regular',Menlo,Consolas,monospace" font-size="12" font-weight="600" fill="#e6f4ff" text-anchor="start">output.keyword</text>
+<text x="533" y="448" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="11.5" font-weight="400" fill="#9cc3dc" text-anchor="start">輸出機密詞</text>
+<text x="763" y="432" font-family="'SFMono-Regular',Menlo,Consolas,monospace" font-size="12" font-weight="600" fill="#e6f4ff" text-anchor="start">output.pii</text>
+<text x="763" y="448" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="11.5" font-weight="400" fill="#9cc3dc" text-anchor="start">回應中的個資遮罩</text>
+<rect x="272" y="338" width="222" height="136" rx="12" fill="url(#card)" stroke="#1f5d80" stroke-width="1.4"/>
+<rect x="286" y="351" width="3" height="16" rx="1.5" fill="#38d9f5"/>
+<text x="296" y="364" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="15" font-weight="700" fill="#38d9f5" text-anchor="start">回應</text>
+<text x="288" y="390" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#9cc3dc" text-anchor="start">通過：回傳模型回答</text>
+<text x="288" y="410" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#9cc3dc" text-anchor="start">BLOCK：HTTP 200 安全拒答</text>
+<text x="288" y="430" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#9cc3dc" text-anchor="start">　finish_reason=content_filter</text>
+<text x="288" y="450" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#9cc3dc" text-anchor="start">串流：逐句檢查後送出</text>
+<path d="M517,406 H496" fill="none" stroke="#5fb7d6" stroke-width="1.7" marker-end="url(#arr)"/>
+<rect x="272" y="490" width="716" height="44" rx="12" fill="url(#card)" stroke="#7a4320" stroke-width="1.4"/>
+<rect x="286" y="503" width="3" height="18" rx="1.5" fill="#fb923c"/>
+<text x="296" y="517" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="14" font-weight="700" fill="#fb923c" text-anchor="start">⑧ Runtime</text>
+<text x="388" y="517" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12.5" font-weight="400" fill="#9cc3dc" text-anchor="start">token 用量與每日預算・Session 風險累積：短時間內連續被擋，自動改用 strict 策略</text>
+<rect x="272" y="552" width="166" height="88" rx="12" fill="url(#card)" stroke="#24506e" stroke-width="1.4"/>
+<text x="286" y="581" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="14" font-weight="700" fill="#e6f4ff" text-anchor="start">Admin API</text>
+<text x="286" y="605" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="11.5" font-weight="400" fill="#9cc3dc" text-anchor="start">/api/v1 管理端點</text>
+<rect x="453" y="552" width="166" height="88" rx="12" fill="url(#card)" stroke="#24506e" stroke-width="1.4"/>
+<text x="467" y="581" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="14" font-weight="700" fill="#e6f4ff" text-anchor="start">策略引擎</text>
+<text x="467" y="605" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="11.5" font-weight="400" fill="#9cc3dc" text-anchor="start">版本化 JSON・熱更新</text>
+<rect x="634" y="552" width="166" height="88" rx="12" fill="url(#card)" stroke="#24506e" stroke-width="1.4"/>
+<text x="648" y="581" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="14" font-weight="700" fill="#e6f4ff" text-anchor="start">稽核與事件</text>
+<text x="648" y="605" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="11.5" font-weight="400" fill="#9cc3dc" text-anchor="start">遮罩文字 + SHA-256・SSE</text>
+<rect x="815" y="552" width="166" height="88" rx="12" fill="url(#card)" stroke="#24506e" stroke-width="1.4"/>
+<text x="829" y="581" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="14" font-weight="700" fill="#e6f4ff" text-anchor="start">評測 Runner</text>
+<text x="829" y="605" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="11.5" font-weight="400" fill="#9cc3dc" text-anchor="start">arq・ASR / TPR / FPR</text>
+<path d="M220,212 H270" fill="none" stroke="#5fb7d6" stroke-width="1.7" marker-end="url(#arr)"/>
+<text x="245" y="204" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="11.5" font-weight="500" fill="#9cc3dc" text-anchor="middle">請求</text>
+<path d="M272,420 H240 V276 H222" fill="none" stroke="#5fb7d6" stroke-width="1.7" marker-end="url(#arr)"/>
+<text x="234" y="352" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="11.5" font-weight="500" fill="#9cc3dc" text-anchor="end">回應</text>
+<path d="M220,594 H270" fill="none" stroke="#5fb7d6" stroke-width="1.7" marker-end="url(#arr)"/>
+<rect x="1040" y="140" width="210" height="196" rx="12" fill="url(#card)" stroke="#1aa6c9" stroke-width="1.4" filter="url(#glow)"/>
+<rect x="1054" y="153" width="3" height="16" rx="1.5" fill="#38d9f5"/>
+<text x="1064" y="166" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="15" font-weight="700" fill="#38d9f5" text-anchor="start">Ollama（本機）</text>
+<text x="1056" y="192" font-family="'SFMono-Regular',Menlo,Consolas,monospace" font-size="12" font-weight="600" fill="#e6f4ff" text-anchor="start">breeze2:8b</text>
+<text x="1056" y="208" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="11.5" font-weight="400" fill="#9cc3dc" text-anchor="start">回答使用者</text>
+<text x="1056" y="230" font-family="'SFMono-Regular',Menlo,Consolas,monospace" font-size="12" font-weight="600" fill="#e6f4ff" text-anchor="start">qwen3:4b-instruct</text>
+<text x="1056" y="246" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="11.5" font-weight="400" fill="#9cc3dc" text-anchor="start">LLM-as-Judge</text>
+<text x="1056" y="268" font-family="'SFMono-Regular',Menlo,Consolas,monospace" font-size="12" font-weight="600" fill="#e6f4ff" text-anchor="start">llama-guard3:1b</text>
+<text x="1056" y="284" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="11.5" font-weight="400" fill="#9cc3dc" text-anchor="start">輸出內容安全</text>
+<path d="M988,196 H1038" fill="none" stroke="#5fb7d6" stroke-width="1.7" marker-end="url(#arr)"/>
+<text x="1013" y="188" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="11.5" font-weight="500" fill="#9cc3dc" text-anchor="middle">通過</text>
+<path d="M1040,300 H1016 V406 H990" fill="none" stroke="#5fb7d6" stroke-width="1.7" marker-end="url(#arr)"/>
+<text x="1003" y="424" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="11.5" font-weight="500" fill="#9cc3dc" text-anchor="middle">回答</text>
+<rect x="1040" y="356" width="210" height="132" rx="12" fill="url(#card)" stroke="#1aa6c9" stroke-width="1.4"/>
+<rect x="1054" y="369" width="3" height="16" rx="1.5" fill="#38d9f5"/>
+<text x="1064" y="382" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="15" font-weight="700" fill="#38d9f5" text-anchor="start">Hugging Face 模型</text>
+<text x="1056" y="408" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#9cc3dc" text-anchor="start">於閘道行程內預載</text>
+<text x="1056" y="428" font-family="'SFMono-Regular',Menlo,Consolas,monospace" font-size="12" font-weight="600" fill="#e6f4ff" text-anchor="start">Prompt Guard 2 86M</text>
+<text x="1056" y="450" font-family="'SFMono-Regular',Menlo,Consolas,monospace" font-size="12" font-weight="600" fill="#e6f4ff" text-anchor="start">DeBERTa v3 injection</text>
+<text x="1056" y="472" font-family="'SFMono-Regular',Menlo,Consolas,monospace" font-size="12" font-weight="600" fill="#e6f4ff" text-anchor="start">zh mDeBERTa（自訓練）</text>
+<rect x="1040" y="508" width="210" height="132" rx="12" fill="url(#card)" stroke="#35556d" stroke-width="1.4" stroke-dasharray="6 5"/>
+<rect x="1054" y="521" width="3" height="16" rx="1.5" fill="#6f93ad"/>
+<text x="1064" y="534" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="15" font-weight="700" fill="#6f93ad" text-anchor="start">規劃中</text>
+<text x="1056" y="560" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#9cc3dc" text-anchor="start">④ Retrieval：文件信任、間接注入</text>
+<text x="1056" y="580" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#9cc3dc" text-anchor="start">⑤ Tool：工具白名單、人工確認</text>
+<text x="1056" y="600" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#9cc3dc" text-anchor="start">⑦ Memory：使用者隔離、過期</text>
+<text x="1056" y="620" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#9cc3dc" text-anchor="start">（已完成設計，尚未實作）</text>
+<rect x="272" y="690" width="346" height="112" rx="12" fill="url(#card)" stroke="#4c3a86" stroke-width="1.4"/>
+<rect x="286" y="703" width="3" height="16" rx="1.5" fill="#a78bfa"/>
+<text x="296" y="716" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="15" font-weight="700" fill="#a78bfa" text-anchor="start">PostgreSQL 16 + pgvector</text>
+<text x="288" y="742" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#9cc3dc" text-anchor="start">請求與各層判斷結果、安全事件、管理操作稽核</text>
+<text x="288" y="762" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#9cc3dc" text-anchor="start">策略版本、詞庫、注入規則、使用者與 API Key</text>
+<text x="288" y="782" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#9cc3dc" text-anchor="start">評測資料集與結果</text>
+<rect x="642" y="690" width="346" height="112" rx="12" fill="url(#card)" stroke="#4c3a86" stroke-width="1.4"/>
+<rect x="656" y="703" width="3" height="16" rx="1.5" fill="#a78bfa"/>
+<text x="666" y="716" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="15" font-weight="700" fill="#a78bfa" text-anchor="start">Redis 7</text>
+<text x="658" y="742" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#9cc3dc" text-anchor="start">限流計數、Session 風險</text>
+<text x="658" y="762" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#9cc3dc" text-anchor="start">策略快取、詞庫熱更新 pub/sub</text>
+<text x="658" y="782" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#9cc3dc" text-anchor="start">評測工作佇列</text>
+<path d="M355,640 V688" fill="none" stroke="#a78bfa" stroke-width="1.7" stroke-dasharray="5 4" marker-end="url(#arrp)"/>
+<path d="M536,640 V688" fill="none" stroke="#a78bfa" stroke-width="1.7" stroke-dasharray="5 4" marker-end="url(#arrp)"/>
+<path d="M717,640 V688" fill="none" stroke="#a78bfa" stroke-width="1.7" stroke-dasharray="5 4" marker-end="url(#arrp)"/>
+<path d="M898,640 V688" fill="none" stroke="#a78bfa" stroke-width="1.7" stroke-dasharray="5 4" marker-end="url(#arrp)"/>
+<rect x="30" y="836" width="470" height="150" rx="12" fill="url(#card)" stroke="#6b5418" stroke-width="1.4" stroke-dasharray="6 5"/>
+<rect x="44" y="849" width="3" height="16" rx="1.5" fill="#fbbf24"/>
+<text x="54" y="862" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="15" font-weight="700" fill="#fbbf24" text-anchor="start">人工審查 HITL</text>
+<rect x="432" y="847" width="56" height="20" rx="10" fill="#0b2a3f" stroke="#2b6f93" stroke-width="1"/>
+<text x="460.0" y="861" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="11" font-weight="600" fill="#9cc3dc" text-anchor="middle">規劃中</text>
+<text x="46" y="888" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#9cc3dc" text-anchor="start">依風險等級自動處置：個資自動遮罩，FLAG 建立審查任務</text>
+<text x="46" y="908" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#9cc3dc" text-anchor="start">管理員放行、修改或拒答，結果即時生效</text>
+<text x="46" y="928" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#9cc3dc" text-anchor="start">同類問題沿用審查結果，降低重複審查</text>
+<text x="46" y="948" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#9cc3dc" text-anchor="start">審查佇列支援鍵盤快速判定</text>
+<rect x="520" y="836" width="730" height="150" rx="12" fill="url(#card)" stroke="#6b5418" stroke-width="1.4" stroke-dasharray="6 5"/>
+<rect x="534" y="849" width="3" height="16" rx="1.5" fill="#fbbf24"/>
+<text x="544" y="862" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="15" font-weight="700" fill="#fbbf24" text-anchor="start">資料飛輪</text>
+<rect x="1182" y="847" width="56" height="20" rx="10" fill="#0b2a3f" stroke="#2b6f93" stroke-width="1"/>
+<text x="1210.0" y="861" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="11" font-weight="600" fill="#9cc3dc" text-anchor="middle">規劃中</text>
+<rect x="540" y="876" width="150" height="92" rx="10" fill="#0b2236" stroke="#5a4a1e" stroke-width="1.2"/>
+<text x="554" y="904" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="18" font-weight="800" fill="#fbbf24" text-anchor="start">01</text>
+<text x="590" y="903" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="13.5" font-weight="700" fill="#e6f4ff" text-anchor="start">候選資料</text>
+<text x="554" y="932" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="11.5" font-weight="400" fill="#9cc3dc" text-anchor="start">審查後的問答</text>
+<path d="M692,922 H714" fill="none" stroke="#fbbf24" stroke-width="1.7" marker-end="url(#arra)"/>
+<rect x="716" y="876" width="150" height="92" rx="10" fill="#0b2236" stroke="#5a4a1e" stroke-width="1.2"/>
+<text x="730" y="904" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="18" font-weight="800" fill="#fbbf24" text-anchor="start">02</text>
+<text x="766" y="903" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="13.5" font-weight="700" fill="#e6f4ff" text-anchor="start">黃金資料集</text>
+<text x="730" y="932" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="11.5" font-weight="400" fill="#9cc3dc" text-anchor="start">確認收錄並封版</text>
+<path d="M868,922 H890" fill="none" stroke="#fbbf24" stroke-width="1.7" marker-end="url(#arra)"/>
+<rect x="892" y="876" width="150" height="92" rx="10" fill="#0b2236" stroke="#5a4a1e" stroke-width="1.2"/>
+<text x="906" y="904" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="18" font-weight="800" fill="#fbbf24" text-anchor="start">03</text>
+<text x="942" y="903" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="13.5" font-weight="700" fill="#e6f4ff" text-anchor="start">訓練檔匯出</text>
+<text x="906" y="932" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="11.5" font-weight="400" fill="#9cc3dc" text-anchor="start">JSON Lines 微調</text>
+<path d="M1044,922 H1066" fill="none" stroke="#fbbf24" stroke-width="1.7" marker-end="url(#arra)"/>
+<rect x="1068" y="876" width="150" height="92" rx="10" fill="#0b2236" stroke="#5a4a1e" stroke-width="1.2"/>
+<text x="1082" y="904" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="18" font-weight="800" fill="#fbbf24" text-anchor="start">04</text>
+<text x="1118" y="903" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="13.5" font-weight="700" fill="#e6f4ff" text-anchor="start">對話記憶</text>
+<text x="1082" y="932" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="11.5" font-weight="400" fill="#9cc3dc" text-anchor="start">提升回覆品質</text>
+<path d="M500,911 H518" fill="none" stroke="#fbbf24" stroke-width="1.7" marker-end="url(#arra)"/>
+<path d="M445,802 V834" fill="none" stroke="#fbbf24" stroke-width="1.7" stroke-dasharray="5 4" marker-end="url(#arra)"/>
+<text x="490" y="822" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="11.5" font-weight="500" fill="#9cc3dc" text-anchor="middle">FLAG 事件</text>
+<text x="30" y="700" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="13" font-weight="700" fill="#e6f4ff" text-anchor="start">圖例</text>
+<line x1="30" y1="720" x2="70" y2="720" stroke="#5fb7d6" stroke-width="1.8"/>
+<text x="80" y="724" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#9cc3dc" text-anchor="start">請求 / 回應流程</text>
+<line x1="30" y1="744" x2="70" y2="744" stroke="#a78bfa" stroke-width="1.8" stroke-dasharray="5 4"/>
+<text x="80" y="748" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#9cc3dc" text-anchor="start">讀寫資料</text>
+<line x1="30" y1="768" x2="70" y2="768" stroke="#fbbf24" stroke-width="1.8"/>
+<text x="80" y="772" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#9cc3dc" text-anchor="start">審查與資料回流</text>
+<rect x="30" y="782" width="40" height="18" rx="4" fill="none" stroke="#6f93ad" stroke-width="1.4" stroke-dasharray="6 5"/>
+<text x="80" y="796" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#9cc3dc" text-anchor="start">尚未實作</text>
 </svg>
