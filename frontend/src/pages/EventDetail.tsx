@@ -3,6 +3,7 @@ import { Link, useLocation, useParams } from "react-router-dom"
 
 import { useRequestDetail } from "@/api/hooks"
 import type { Decision, GuardResultResponse } from "@/api/types"
+import { PageHeader } from "@/components/layout/PageHeader"
 import { RedactedText } from "@/components/chat/RedactedText"
 import { GuardGantt } from "@/components/events/GuardGantt"
 import { DecisionBadge } from "@/components/pipeline/DecisionBadge"
@@ -43,8 +44,8 @@ function storedRedactions(text: string): GuardFinding[] {
 
 function StoredText({ title, text }: { title: string; text: string | null }) {
   return (
-    <section className="events-panel" aria-label={title}>
-      <h2>{title}</h2>
+    <section className="card events-panel" aria-label={title}>
+      <h2 className="section-title">{title}</h2>
       {text
         ? <div className="events-stored-text"><RedactedText text={text} findings={storedRedactions(text)} /></div>
         : <p>沒有儲存內容</p>}
@@ -60,25 +61,24 @@ export default function EventDetail() {
 
   return (
     <section className="events-page">
-      <header className="events-detail-header">
-        <Link to={{ pathname: "/events", search }}>返回事件調查</Link>
-        <h1>事件詳情</h1>
-      </header>
+      <PageHeader kicker="監控" title="事件詳情" actions={
+        <Link className="button-secondary" to={{ pathname: "/events", search }}>返回事件調查</Link>
+      } />
       {notFound ? (
         <p role="status">找不到這筆請求</p>
       ) : isPending ? (
         <p role="status">正在載入事件詳情…</p>
       ) : isError && (
-        <div className="events-panel">
+        <div className="card events-panel">
           <p role="alert">無法載入事件詳情</p>
           <button type="button" onClick={() => void refetch()} disabled={isFetching}>重試</button>
         </div>
       )}
       {data && !notFound && (
         <>
-          <section className="events-panel" aria-label="請求摘要">
+          <section className="card events-panel" aria-label="請求摘要">
             <div className="events-summary-heading">
-              <h2>請求摘要</h2>
+              <h2 className="section-title">請求摘要</h2>
               <DecisionBadge action={data.decision} />
             </div>
             <dl className="events-summary">
@@ -99,7 +99,7 @@ export default function EventDetail() {
           <GuardGantt results={data.guard_results} />
           {data.guard_results.length > 0 && (
             <section className="events-guards" aria-label="Guard 判定明細">
-              <h2>Guard 判定明細</h2>
+              <h2 className="section-title">Guard 判定明細</h2>
               {data.guard_results.map((result) => (
                 <GuardResultCard key={result.seq} result={toCardResult(result)} />
               ))}

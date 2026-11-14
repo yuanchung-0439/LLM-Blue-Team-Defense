@@ -5,14 +5,12 @@
   margin: 0 auto;
 }
 
-.settings-page h1,
 .settings-panel h2,
 .settings-page h3,
 .settings-page h4 {
   margin: 0;
 }
 
-.settings-page h1 { font-size: 1.75rem; }
 .settings-page h2 { font-size: 1.2rem; }
 .settings-page h3,
 .settings-page h4 { font-size: 1rem; }
@@ -26,11 +24,7 @@
   display: grid;
   gap: 0.85rem;
   align-content: start;
-  min-width: 0;
   padding: 1rem;
-  border: 1px solid var(--bt-border);
-  border-radius: 0.55rem;
-  background: var(--bt-surface);
 }
 
 .settings-tools,
@@ -43,7 +37,6 @@
 .settings-details { margin: 0; }
 .settings-details dt { color: var(--bt-muted); font-size: 0.85rem; }
 .settings-details dd { margin: 0.2rem 0 0; overflow-wrap: anywhere; }
-.settings-tool { background: var(--bt-surface-raised); }
 .settings-tool > button { justify-self: start; }
 
 .settings-models,
@@ -62,19 +55,20 @@
   overflow-wrap: anywhere;
 }
 
-.settings-page button:not([aria-label]),
+.settings-page button:not([aria-label], .button-primary),
 .settings-page input {
   min-height: 2.35rem;
   padding: 0.35rem 0.7rem;
   border: 1px solid var(--bt-border);
   border-radius: 0.4rem;
-  background: var(--bt-surface);
+  background: var(--bt-input);
   color: var(--bt-text);
 }
 
+.settings-page button:not([aria-label], .button-primary, .settings-danger) { border-color: var(--bt-border-hover); }
 .settings-page button { cursor: pointer; }
 .settings-page button:disabled { cursor: default; opacity: 0.6; }
-.settings-page button:not([aria-label]):not(:disabled):hover { border-color: var(--bt-primary); }
+.settings-page button:not([aria-label], .button-primary):not(:disabled):hover { border-color: var(--bt-primary); }
 .settings-page button.settings-danger:not([aria-label]) {
   border-color: var(--decision-block);
   color: var(--decision-block);
@@ -98,9 +92,6 @@
 .settings-dialog {
   max-width: min(28rem, calc(100% - 2rem));
   padding: 1.25rem;
-  border: 1px solid var(--bt-border);
-  border-radius: 0.55rem;
-  background: var(--bt-surface-raised);
   color: var(--bt-text);
 }
 

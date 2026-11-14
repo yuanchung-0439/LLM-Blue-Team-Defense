@@ -4,6 +4,7 @@ import { useRef, useState, type FormEvent } from "react"
 
 import { useDemoActions, useLoadDemoSnapshot, useSystemInfo } from "@/api/hooks"
 import type { Decision } from "@/api/types"
+import { PageHeader } from "@/components/layout/PageHeader"
 import { LiveToast, type LiveToastItem } from "@/components/LiveToast"
 import { ACTIVE_POLICY_KEY } from "@/components/policy/api"
 
@@ -101,10 +102,10 @@ export default function Settings() {
 
   return (
     <div className="settings-page">
-      <h1>系統設定</h1>
+      <PageHeader kicker="防禦設定" title="系統設定" />
 
-      <section className="settings-panel" aria-labelledby="settings-system-title">
-        <h2 id="settings-system-title">系統資訊</h2>
+      <section className="card settings-panel" aria-labelledby="settings-system-title">
+        <h2 className="section-title" id="settings-system-title">系統資訊</h2>
         {systemInfo.isPending && <p role="status">正在讀取系統資訊…</p>}
         {systemInfo.isError && <p role="alert">系統資訊讀取失敗：{errorMessage(systemInfo.error)}</p>}
         {info && (
@@ -140,10 +141,10 @@ export default function Settings() {
         )}
       </section>
 
-      <section className="settings-panel" aria-labelledby="settings-demo-title">
-        <h2 id="settings-demo-title">Demo 工具</h2>
+      <section className="card settings-panel" aria-labelledby="settings-demo-title">
+        <h2 className="section-title" id="settings-demo-title">Demo 工具</h2>
         <div className="settings-tools">
-          <section className="settings-tool">
+          <section className="card settings-tool">
             <h3>重置資料</h3>
             <button
               type="button"
@@ -156,9 +157,9 @@ export default function Settings() {
             {reset.isPending && <p role="status">正在重置 Demo 資料…</p>}
           </section>
 
-          <section className="settings-tool">
+          <section className="card settings-tool">
             <h3>模型預熱</h3>
-            <button type="button" disabled={warmup.isPending} onClick={warmModel}>預熱模型</button>
+            <button className="button-primary" type="button" disabled={warmup.isPending} onClick={warmModel}>預熱模型</button>
             {warmup.isPending && (
               <div className="settings-progress" role="status">
                 <progress aria-label="模型預熱進度" />
@@ -175,7 +176,7 @@ export default function Settings() {
             )}
           </section>
 
-          <section className="settings-tool">
+          <section className="card settings-tool">
             <h3>背景流量</h3>
             <p role="status" aria-label="背景流量狀態">
               {trafficPending ? "正在更新狀態…" : trafficStatus ? `最後確認：${trafficLabel}` : "未確認"}
@@ -190,7 +191,7 @@ export default function Settings() {
             </div>
           </section>
 
-          <section className="settings-tool">
+          <section className="card settings-tool">
             <h3>快照檢視</h3>
             <form onSubmit={viewSnapshot}>
               <label htmlFor="settings-step-id">步驟 ID</label>
@@ -202,7 +203,7 @@ export default function Settings() {
                   disabled={snapshot.isPending}
                   onChange={(event) => setStepId(event.target.value)}
                 />
-                <button type="submit" disabled={!stepId.trim() || snapshot.isPending}>檢視快照</button>
+                <button className="button-primary" type="submit" disabled={!stepId.trim() || snapshot.isPending}>檢視快照</button>
               </div>
             </form>
             {snapshot.isPending && <p role="status">正在讀取快照…</p>}
@@ -221,11 +222,11 @@ export default function Settings() {
 
       <dialog
         ref={resetDialog}
-        className="settings-dialog"
+        className="card settings-dialog"
         aria-labelledby="settings-reset-title"
         aria-describedby="settings-reset-description"
       >
-        <h2 id="settings-reset-title">確認重置 Demo 資料</h2>
+        <h2 className="section-title" id="settings-reset-title">確認重置 Demo 資料</h2>
         <p id="settings-reset-description">此操作會清除 Demo 事件與待審資料、重設使用者風險等級，並啟用 balanced 策略。</p>
         <div className="settings-actions">
           <button autoFocus type="button" onClick={() => resetDialog.current?.close()}>取消</button>
