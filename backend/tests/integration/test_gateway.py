@@ -67,10 +67,12 @@ def make_guard(name: str, stage: Stage, action: Action, **fields: Any) -> BaseGu
 class FakeLLM:
     def __init__(self, content: str = "年假請在人資系統申請。", error: Exception | None = None):
         self.content, self.error = content, error
+        self.models: list[str] = []
         self.calls: list[list[dict[str, Any]]] = []
         self.kwargs: list[dict[str, Any]] = []
 
     async def __call__(self, model: str, messages: list[dict[str, Any]], **kw: Any) -> Any:
+        self.models.append(model)
         self.calls.append(messages)
         self.kwargs.append(kw)
         if self.error is not None:
@@ -136,6 +138,25 @@ def test_allowed_request_calls_llm_and_persists(
     assert row is not None and row.decision == "allow" and row.blocked_stage is None
     assert row.prompt_tokens == 12 and row.latency_total_ms is not None
     assert len(row.input_hash) == 64
+
+
+@pytest.mark.parametrize("model", [{}, {"model": "ollama/explicit-test"}])
+def test_gateway_uses_resolved_model(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, model: dict[str, str]
+) -> None:
+    monkeypatch.setattr(settings, "default_model", "ollama/default-test")
+    llm = use_llm(monkeypatch, FakeLLM())
+    response = client.post(
+        "/v1/chat/completions",
+        json={"messages": [{"role": "user", "content": "門診時間？"}], **model},
+    )
+
+    assert response.status_code == 200
+    expected = model.get("model", settings.default_model)
+    assert llm.models == [expected]
+    assert response.json()["model"] == expected
+    rows = _query("select model from requests where id = :id", id=response.headers["X-Request-ID"])
+    assert [row.model for row in rows] == [expected]
 
 
 def test_input_block_skips_llm_and_returns_refusal(
@@ -283,17 +304,41 @@ def test_input_block_does_not_echo_raw_input(
     else:
         summary = response.json()["x_guard"]
     assert summary["decision"] == "block"
-    assert summary.get("redacted_input") is None
-    assert summary["redactions"] == []
+    assert summary["redacted_input"] is None
+    assert summary["redactions"] is None
+
+
+def test_stream_without_pii_result_does_not_echo_raw_input(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def fake_llm(*_args: Any, **_kwargs: Any) -> AsyncIterator[Any]:
+        async def stream() -> AsyncIterator[Any]:
+            delta = SimpleNamespace(content="您好。")
+            yield SimpleNamespace(choices=[SimpleNamespace(delta=delta)])
+
+        return stream()
+
+    monkeypatch.setattr(llm_client, "chat", fake_llm)
+    response = post(client, "身分證 A123456789", stream=True)
+
+    assert response.status_code == 200
+    first_chunk = json.loads(response.text.splitlines()[0].removeprefix("data: "))
+    assert first_chunk["x_guard"]["redacted_input"] is None
+    assert first_chunk["x_guard"]["redactions"] is None
+    assert "A123456789" not in response.text
 
 
 def test_output_block_returns_refusal(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
     use_llm(monkeypatch, FakeLLM("不安全的回應"))
-    app.state.guards = {Stage.OUTPUT: [make_guard("output.fake", Stage.OUTPUT, Action.BLOCK)]}
+    app.state.guards = {
+        Stage.DLP: [make_guard("dlp.pii", Stage.DLP, Action.ALLOW)],
+        Stage.OUTPUT: [make_guard("output.fake", Stage.OUTPUT, Action.BLOCK)],
+    }
     data = post(client).json()
     assert data["choices"][0]["finish_reason"] == "content_filter"
     assert "不安全的回應" not in str(data["choices"])
     assert data["x_guard"]["redacted_input"] == "年假怎麼請？"
+    assert data["x_guard"]["redactions"] == []
 
 
 def test_rate_limit_returns_429(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:

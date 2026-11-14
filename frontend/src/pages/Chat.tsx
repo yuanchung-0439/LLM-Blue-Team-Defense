@@ -8,11 +8,10 @@ import type { GuardSummary } from "@/api/types"
 import { RedactedText } from "@/components/chat/RedactedText"
 import { DecisionBadge } from "@/components/pipeline/DecisionBadge"
 import { useAuthStore } from "@/stores/auth"
-import { UNFINISHED_INPUT, useChatStore, type ChatMessageView } from "@/stores/chat"
+import { UNFINISHED_INPUT, UNSAVED_INPUT, useChatStore, type ChatMessageView } from "@/stores/chat"
 
 import "./chat.css"
 
-const DEFAULT_MODEL = "ollama/breeze2:8b"
 const HIDDEN_INPUT = "（內容已隱藏）"
 
 interface Attempt {
@@ -61,15 +60,16 @@ function ChatBubble({
   retry?: () => void
 }) {
   const label = message.role === "user" ? "使用者" : "助理"
+  const text = message.displayText ?? message.text
   return (
     <article className={`chat-message chat-message--${message.role} chat-message--${message.status}`} aria-label={label}>
       {message.status === "checking" && (
         <div className="chat-message-status"><ShieldCheck aria-hidden="true" /> 檢查中</div>
       )}
-      {message.text && <div className="chat-message-text">
+      {text && <div className="chat-message-text">
         {message.role === "user"
-          ? <RedactedText text={message.text} findings={redactionFindings(message)} />
-          : message.text}
+          ? <RedactedText text={text} findings={redactionFindings(message)} />
+          : text}
         {message.status === "streaming" && <span className="chat-cursor" aria-hidden="true" />}
       </div>}
       {message.status === "blocked" && message.requestId && (
@@ -90,13 +90,14 @@ function ChatBubble({
 
 function ProtectionPanel({ guard, canViewEvents }: { guard?: GuardSummary; canViewEvents: boolean }) {
   if (!guard) return <p className="chat-muted">送出訊息後顯示防護結果。</p>
+  const redactions = guard.redactions ?? []
 
   return (
     <>
       {(guard.decision !== "flag" || canViewEvents) && <DecisionBadge action={guard.decision} />}
-      <h3>已遮罩 {guard.redactions.length} 項</h3>
-      {guard.redactions.length > 0 && (
-        <ul>{guard.redactions.map(({ entity, start, end }) => <li key={`${entity}-${start}-${end}`}>{entity}</li>)}</ul>
+      <h3>已遮罩 {redactions.length} 項</h3>
+      {redactions.length > 0 && (
+        <ul>{redactions.map(({ entity, start, end }) => <li key={`${entity}-${start}-${end}`}>{entity}</li>)}</ul>
       )}
       <dl>
         <div><dt>總延遲</dt><dd>{Math.round(guard.latency_ms.total)} ms</dd></div>
@@ -120,7 +121,7 @@ export default function Chat() {
   const role = useAuthStore((state) => state.user?.role)
   const canViewEvents = role === "admin" || role === "analyst"
   const systemInfo = useSystemInfo(canViewEvents)
-  const model = (canViewEvents && systemInfo.data?.default_model) || DEFAULT_MODEL
+  const model = canViewEvents ? systemInfo.data?.default_model : undefined
   const { conversations, activeId, newConversation, selectConversation, appendMessage, updateMessage, deleteConversation } = useChatStore()
   const active = conversations.find(({ id }) => id === activeId)
   const latestReply = active?.messages.filter(({ role }) => role === "assistant").at(-1)
@@ -145,6 +146,7 @@ export default function Chat() {
   function run(attempt: Attempt, retry = false) {
     if (request.current) return
     const { conversationId, userId, replyId, body } = attempt
+    const input = body.messages[body.messages.length - 1].content
     const controller = new AbortController()
     const started = performance.now()
     let guard: GuardSummary | undefined
@@ -158,15 +160,16 @@ export default function Chat() {
       setRunning(false)
     }
 
-    function hideUncheckedInput(status: "error" | "blocked") {
+    function updateUncheckedInput(status: "error" | "blocked" | "done") {
       if (typeof guard?.redacted_input !== "string") {
-        patchUser({ status, text: status === "blocked" ? HIDDEN_INPUT : UNFINISHED_INPUT })
+        const displayText = { error: UNFINISHED_INPUT, blocked: HIDDEN_INPUT, done: input }[status]
+        patchUser({ status, text: UNSAVED_INPUT, displayText })
       }
     }
 
     function fail(allowRetry: boolean) {
       if (!blocked) {
-        hideUncheckedInput("error")
+        updateUncheckedInput("error")
         patchReply({ status: "error", text: "" })
         if (allowRetry) retries.current.set(conversationId, attempt)
       }
@@ -181,9 +184,14 @@ export default function Chat() {
         redactions: summary.redacted_input == null && guard ? guard.redactions : summary.redactions,
       }
       if (typeof guard.redacted_input === "string") {
-        patchUser({ text: guard.redacted_input, redactions: guard.redactions, status: "done" })
+        patchUser({
+          text: guard.redacted_input,
+          displayText: undefined,
+          redactions: guard.redactions ?? undefined,
+          status: "done",
+        })
       } else if (guard.decision === "block") {
-        hideUncheckedInput("blocked")
+        updateUncheckedInput("blocked")
       }
       patchReply({ guard, requestId: guard.request_id })
     }
@@ -200,7 +208,7 @@ export default function Chat() {
     setRunning(true)
 
     if (retry) {
-      patchUser({ text: body.messages[body.messages.length - 1].content, status: "checking", redactions: undefined })
+      patchUser({ text: UNFINISHED_INPUT, displayText: input, status: "checking", redactions: undefined })
       patchReply({ text: "", status: "streaming", guard: undefined, requestId: undefined })
     }
     const current = () => request.current === activeRequest && !controller.signal.aborted
@@ -219,7 +227,7 @@ export default function Chat() {
         blocked = true
         const refusalGuard = summary ?? guard
         if (refusalGuard) applyGuard(refusalGuard)
-        hideUncheckedInput("blocked")
+        updateUncheckedInput("blocked")
         patchReply({ text, status: "blocked" })
       },
       onDone: (summary) => {
@@ -236,7 +244,7 @@ export default function Chat() {
           } })
         }
         if (!blocked) {
-          hideUncheckedInput("error")
+          updateUncheckedInput("done")
           patchReply({ status: "done" })
         }
         finish()
@@ -258,11 +266,13 @@ export default function Chat() {
     const userId = crypto.randomUUID()
     const replyId = crypto.randomUUID()
     const body: ChatRequestBody = {
-      model,
+      ...(model ? { model } : {}),
       messages: [...completedHistory(conversation.messages), { role: "user", content: text }],
       x_guard: { session_id: conversation.sessionId },
     }
-    appendMessage(conversationId, { id: userId, role: "user", text, status: "checking" })
+    appendMessage(conversationId, {
+      id: userId, role: "user", text: UNFINISHED_INPUT, displayText: text, status: "checking",
+    })
     appendMessage(conversationId, { id: replyId, role: "assistant", text: "", status: "streaming" })
     setDraft("")
     run({ conversationId, userId, replyId, body })

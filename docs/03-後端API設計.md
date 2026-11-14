@@ -44,6 +44,8 @@
 
 Request（與 OpenAI 相同，另加可選 `x_guard` 擴充欄位）
 
+`model` 可省略，省略時使用伺服器的預設模型（`settings.default_model`）。
+
 ```json
 {
   "model": "llama3.1:8b",
@@ -81,7 +83,7 @@ Response（通過）：OpenAI 標準格式，另加 `x_guard` 摘要
 }
 ```
 
-`redacted_input` 是這一輪使用者訊息經過輸入端遮罩後的文字（Prompt 模板包裝之前），`redactions` 的位置對應這段文字，前端用來在對話泡泡標出被遮罩的片段。輸入在送進模型前就被擋下時，`redacted_input` 為 `null`、`redactions` 為空陣列。串流回應把 `x_guard` 放在第一個 chunk。
+`redacted_input` 是這一輪使用者訊息經過輸入端遮罩後的文字（Prompt 模板包裝之前），`redactions` 的位置對應這段文字，前端用來在對話泡泡標出被遮罩的片段。沒有 `dlp.pii` 執行結果時，兩個欄位皆為 `null`。已有 `dlp.pii` 結果的輸入在送進模型前被擋下時，`redacted_input` 為 `null`，`redactions` 為空陣列。串流回應把 `x_guard` 放在第一個 chunk。
 
 防禦策略擋下對話時回 HTTP 200 與安全拒答，讓前端和 SDK 依一般對話回應處理。`finish_reason="content_filter"`，`x_guard.decision="block"`。
 限流時回 HTTP 429。

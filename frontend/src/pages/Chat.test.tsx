@@ -20,6 +20,7 @@ const summary: GuardSummary = {
   redacted_input: "𠮷 手機 <TW_MOBILE>",
   redactions: [{ entity: "TW_MOBILE", start: 5, end: 16 }],
 }
+const storageKey = "bt-chat-v2:1"
 
 function renderPage() {
   return render(<MemoryRouter><Chat /></MemoryRouter>)
@@ -37,6 +38,7 @@ beforeEach(() => {
   } as ReturnType<typeof useSystemInfo>)
   useChatStore.setState({ conversations: [], activeId: null })
   window.localStorage.clear()
+  useChatStore.getState().setAccount("1")
   useAuthStore.setState({
     token: "login-token",
     user: { id: "1", username: "staff", tenant_id: "clinic", role: "analyst" },
@@ -61,7 +63,7 @@ describe("受保護聊天", () => {
     expect(screen.getByText("dlp.pii")).toBeInTheDocument()
     expect(screen.getByText("70 ms")).toBeInTheDocument()
     expect(screen.getByText("20 ms")).toBeInTheDocument()
-    expect(window.localStorage.getItem("bt-chat-v1")).not.toContain("0912345678")
+    expect(window.localStorage.getItem(storageKey)).not.toContain("0912345678")
     expect(streamChat).toHaveBeenCalledWith(
       expect.objectContaining({ model: "ollama/clinic" }), expect.any(Object), expect.any(AbortSignal),
     )
@@ -94,8 +96,8 @@ describe("受保護聊天", () => {
     renderPage()
     send("身分證 A123456789")
     expect(screen.getByText("檢查中")).toBeInTheDocument()
-    expect(window.localStorage.getItem("bt-chat-v1")).toContain("（未完成）")
-    expect(window.localStorage.getItem("bt-chat-v1")).not.toContain("A123456789")
+    expect(window.localStorage.getItem(storageKey)).toContain("（未完成）")
+    expect(window.localStorage.getItem(storageKey)).not.toContain("A123456789")
 
     const handlers = vi.mocked(streamChat).mock.calls[0][1]
     act(() => {
@@ -105,7 +107,8 @@ describe("受保護聊天", () => {
     })
     expect(await screen.findByText("此請求因安全政策無法處理")).toBeInTheDocument()
     expect(screen.getByRole("log")).not.toHaveTextContent("A123456789")
-    expect(window.localStorage.getItem("bt-chat-v1")).not.toContain("A123456789")
+    expect(window.localStorage.getItem(storageKey)).toContain("（未經遮罩，未保存原文）")
+    expect(window.localStorage.getItem(storageKey)).not.toContain("A123456789")
   })
 
   it("錯誤時顯示重試，按下後重送同一則", async () => {
@@ -127,7 +130,7 @@ describe("受保護聊天", () => {
     expect(screen.getAllByRole("article", { name: "使用者" })).toHaveLength(1)
   })
 
-  it("一般使用者看不到事件詳情連結並使用預設模型", async () => {
+  it("一般使用者看不到事件詳情連結並省略模型欄位", async () => {
     const user = useAuthStore.getState().user!
     useAuthStore.setState({ user: { ...user, role: "user" } })
     vi.mocked(streamChat).mockImplementation(async (_body, handlers) => {
@@ -142,7 +145,36 @@ describe("受保護聊天", () => {
     expect(screen.queryByRole("link", { name: /查看詳情|req_1/ })).not.toBeInTheDocument()
     expect(screen.getByText("req_1")).toBeInTheDocument()
     expect(useSystemInfo).toHaveBeenCalledWith(false)
-    expect(vi.mocked(streamChat).mock.calls[0][0].model).toBe("ollama/breeze2:8b")
+    expect(vi.mocked(streamChat).mock.calls[0][0]).not.toHaveProperty("model")
+  })
+
+  it("尚未取得系統資訊時，分析師也會省略模型欄位", () => {
+    vi.mocked(useSystemInfo).mockReturnValue({ data: undefined } as ReturnType<typeof useSystemInfo>)
+    vi.mocked(streamChat).mockResolvedValue(undefined)
+    renderPage()
+    send("查詢")
+
+    expect(vi.mocked(streamChat).mock.calls[0][0]).not.toHaveProperty("model")
+  })
+
+  it("未收到遮罩文字時，保存和重送歷史只使用固定提示", () => {
+    vi.mocked(streamChat).mockImplementation(async (_body, handlers) => {
+      handlers.onGuard({ ...summary, decision: "allow", redacted_input: null, redactions: null })
+      handlers.onDelta("回答")
+      handlers.onDone()
+    })
+    renderPage()
+    send("身分證 A123456789")
+
+    expect(screen.getByRole("log")).toHaveTextContent("A123456789")
+    expect(window.localStorage.getItem(storageKey)).toContain("（未經遮罩，未保存原文）")
+    expect(window.localStorage.getItem(storageKey)).not.toContain("A123456789")
+    send("追問")
+    expect(vi.mocked(streamChat).mock.calls[1][0].messages).toEqual([
+      { role: "user", content: "（未經遮罩，未保存原文）" },
+      { role: "assistant", content: "回答" },
+      { role: "user", content: "追問" },
+    ])
   })
 
   it("只將目前對話已完成的遮罩歷史及固定的工作階段送給後端", () => {

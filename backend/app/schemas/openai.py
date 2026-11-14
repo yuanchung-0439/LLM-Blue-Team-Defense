@@ -50,7 +50,7 @@ class GuardRequestOptions(OpenAIModel):
 
 
 class ChatRequest(OpenAIModel):
-    model: str
+    model: str | None = None
     messages: list[ChatMessage] = Field(min_length=1)
     stream: bool = False
     temperature: float | None = None
@@ -104,7 +104,7 @@ class GuardSummary(BaseModel):
     triggered: list[TriggeredGuard] = Field(default_factory=list)
     latency_ms: GuardLatency = Field(default_factory=GuardLatency)
     redacted_input: str | None = None
-    redactions: list[RedactionSpan] = Field(default_factory=list)
+    redactions: list[RedactionSpan] | None = None
 
 
 class ChatResponse(OpenAIModel):
@@ -199,14 +199,22 @@ def summarize_guard_context(
         result.action is Action.BLOCK and result.stage in (Stage.INPUT, Stage.DLP, Stage.PROMPT)
         for result in ctx.results
     )
+    pii_checked = any(result.guard == "dlp.pii" for result in ctx.results)
+    redacted_input = None
+    redactions = None
+    if pii_checked:
+        redactions = []
+        if not input_blocked:
+            redacted_input = ctx.content_text
+            redactions = _input_redactions(ctx)
     return GuardSummary(
         request_id=ctx.request_id,
         decision=decision,
         policy_version=_policy_version(ctx.policy),
         triggered=triggered,
         latency_ms=GuardLatency(guards=guard_ms, total=guard_ms),
-        redacted_input=None if input_blocked else ctx.content_text,
-        redactions=[] if input_blocked else _input_redactions(ctx),
+        redacted_input=redacted_input,
+        redactions=redactions,
     )
 
 

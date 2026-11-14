@@ -33,7 +33,7 @@ function CurrentPath() {
   return <output aria-label="目前路徑">{useLocation().pathname}</output>
 }
 
-function renderSettings(role: Role) {
+function renderRoute(role: Role, path = "/settings") {
   useAuthStore.setState({
     token: "fake-token",
     user: { id: "user-1", username: role, role, tenant_id: "tenant-1" },
@@ -42,7 +42,7 @@ function renderSettings(role: Role) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={["/settings"]}>
+      <MemoryRouter initialEntries={[path]}>
         <AppRouter />
         <CurrentPath />
       </MemoryRouter>
@@ -60,11 +60,20 @@ afterEach(() => {
   useAuthStore.setState(useAuthStore.getInitialState())
 })
 
+describe("監控路由", () => {
+  it.each(["/dashboard", "/events", "/events/req_1"])("一般使用者開啟 %s 時返回聊天", (path) => {
+    renderRoute("user", path)
+
+    expect(screen.getByLabelText("目前路徑")).toHaveTextContent("/chat")
+    expect(screen.getByRole("heading", { name: "受保護聊天" })).toBeInTheDocument()
+  })
+})
+
 describe("系統設定", () => {
   it.each([["analyst", "/dashboard"], ["user", "/chat"]] as const)(
     "%s 直接開啟設定頁會返回角色首頁",
     (role, path) => {
-      renderSettings(role)
+      renderRoute(role)
 
       expect(screen.getByLabelText("目前路徑")).toHaveTextContent(path)
       expect(screen.queryByRole("heading", { name: "系統設定" })).not.toBeInTheDocument()
@@ -75,7 +84,7 @@ describe("系統設定", () => {
     vi.mocked(apiClient.post).mockResolvedValue({
       data: { status: "reset", active_policy: "balanced", active_policy_version: 7 },
     })
-    renderSettings("admin")
+    renderRoute("admin")
 
     // jsdom 尚未實作原生對話框的開關方法。
     const dialogElement = screen.getByRole("dialog", { hidden: true }) as HTMLDialogElement
@@ -103,7 +112,7 @@ describe("系統設定", () => {
         ? { data: { ...systemInfo, ollama_reachable: false, ollama_models: [] } }
         : getDefaultResponse(url),
     )
-    renderSettings("admin")
+    renderRoute("admin")
 
     const status = await screen.findByLabelText("Ollama 連線狀態")
     expect(status).toHaveTextContent("無法連線")
@@ -111,7 +120,7 @@ describe("系統設定", () => {
   })
 
   it("顯示模型、Guard 狀態與 Ollama 已下載模型", async () => {
-    renderSettings("admin")
+    renderRoute("admin")
 
     const info = await screen.findByRole("region", { name: "系統資訊" })
     expect(await within(info).findByText(systemInfo.default_model)).toBeInTheDocument()
@@ -125,7 +134,7 @@ describe("系統設定", () => {
   it("顯示預熱進度和完成結果", async () => {
     let finishWarmup: (result: { data: Record<string, unknown> }) => void = () => undefined
     vi.mocked(apiClient.post).mockReturnValue(new Promise((resolve) => { finishWarmup = resolve }))
-    renderSettings("admin")
+    renderRoute("admin")
 
     fireEvent.click(screen.getByRole("button", { name: "預熱模型" }))
     expect(await screen.findByRole("progressbar", { name: "模型預熱進度" })).toBeInTheDocument()
@@ -143,7 +152,7 @@ describe("系統設定", () => {
     vi.mocked(apiClient.delete)
       .mockRejectedValueOnce(new Error("連線中斷"))
       .mockResolvedValueOnce({ data: { status: "stopped" } })
-    renderSettings("admin")
+    renderRoute("admin")
 
     const status = screen.getByLabelText("背景流量狀態")
     expect(status).toHaveTextContent("未確認")
@@ -169,7 +178,7 @@ describe("系統設定", () => {
       if (url.startsWith("/api/v1/demo/snapshots/")) throw new Error("找不到 Demo 快照")
       return getDefaultResponse(url)
     })
-    renderSettings("admin")
+    renderRoute("admin")
 
     const step = screen.getByRole("textbox", { name: "步驟 ID" })
     const view = screen.getByRole("button", { name: "檢視快照" })

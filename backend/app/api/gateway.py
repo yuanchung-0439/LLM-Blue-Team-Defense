@@ -178,6 +178,7 @@ async def chat_completions(
     caller: Caller,
 ) -> ChatResponse | JSONResponse | StreamingResponse:
     t0 = time.perf_counter()
+    model = body.model if body.model is not None else settings.default_model
     # 請求開頭取得一次策略快照，整個請求固定使用此版本（ADR-7）
     ctx = await build_context(body, caller, policy=await caller_policy(request, caller))
     response.headers["X-Request-ID"] = ctx.request_id
@@ -188,7 +189,7 @@ async def chat_completions(
         background.add_task(
             audit.persist,
             ctx,
-            model=body.model,
+            model=model,
             api_key_id=caller.api_key_id,
             client_ip=_client_ip(request),
         )
@@ -200,17 +201,17 @@ async def chat_completions(
         _record_total(ctx, t0)
         persist_later()
         if body.stream and decision.guard != RATE_LIMIT_GUARD:
-            return StreamingResponse(refusal_stream(ctx, body.model), media_type=_SSE,
+            return StreamingResponse(refusal_stream(ctx, model), media_type=_SSE,
                                      headers={"X-Request-ID": ctx.request_id},
                                      background=background)
-        return _blocked_response(ctx, decision, body.model, background)
+        return _blocked_response(ctx, decision, model, background)
 
     t_llm = time.perf_counter()
     try:
         kwargs = _llm_kwargs(body)
         if body.stream:
             kwargs.update(stream=True, stream_options={"include_usage": True})
-        resp = await llm_client.chat(body.model, ctx.final_messages(), **kwargs)
+        resp = await llm_client.chat(model, ctx.final_messages(), **kwargs)
     except Exception as e:
         # 不用 HTTPException：例外回應不會執行 BackgroundTasks，這筆請求就不會留下稽核紀錄
         _record_total(ctx, t0)
@@ -226,7 +227,7 @@ async def chat_completions(
         )
     if body.stream:
         return StreamingResponse(
-            _stream_body(ctx, resp, request, guards, body.model, t0, t_llm,
+            _stream_body(ctx, resp, request, guards, model, t0, t_llm,
                          caller.api_key_id),
             media_type=_SSE, headers={"X-Request-ID": ctx.request_id})
     ctx.llm_output = strip_delimiter_echo(_content(resp))
@@ -236,8 +237,8 @@ async def chat_completions(
     _record_total(ctx, t0)
     persist_later()
     if out.blocked:
-        return _blocked_response(ctx, out, body.model, background)
-    return ChatResponse.from_ctx(ctx, model=body.model)
+        return _blocked_response(ctx, out, model, background)
+    return ChatResponse.from_ctx(ctx, model=model)
 
 
 _SSE = "text/event-stream"

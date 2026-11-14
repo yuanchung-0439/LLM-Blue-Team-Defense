@@ -143,7 +143,7 @@ export interface GuardSummary {
   triggered: { guard: string; action: Decision; reasons: string[] }[]
   latency_ms: { guards: number; llm: number; total: number }
   redacted_input?: string | null
-  redactions: RedactionSpan[]
+  redactions: RedactionSpan[] | null
 }
 
 export interface ChatChunk {

@@ -1,13 +1,14 @@
-import { beforeEach, describe, expect, it } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { useChatStore } from "@/stores/chat"
 
-const storageKey = "bt-chat-v1"
+const storageKey = "bt-chat-v2:user-1"
 const stored = () => window.localStorage.getItem(storageKey) ?? ""
 
 beforeEach(() => {
-  useChatStore.setState({ conversations: [], activeId: null })
-  window.localStorage.removeItem(storageKey)
+  useChatStore.getState().setAccount(null)
+  window.localStorage.clear()
+  useChatStore.getState().setAccount("user-1")
 })
 
 describe("聊天對話狀態", () => {
@@ -34,7 +35,7 @@ describe("聊天對話狀態", () => {
     })
   })
 
-  it("重新載入時保留對話與工作階段，捨棄尚未完成的助理片段", async () => {
+  it("重新載入時保留對話與工作階段，捨棄尚未完成的助理片段", () => {
     const store = useChatStore.getState()
     const id = store.newConversation()
     const sessionId = useChatStore.getState().conversations[0].sessionId
@@ -42,7 +43,8 @@ describe("聊天對話狀態", () => {
     store.appendMessage(id, { id: "reply-1", role: "assistant", text: "暫時片段", status: "streaming" })
     expect(stored()).not.toContain("暫時片段")
 
-    await useChatStore.persist.rehydrate()
+    store.setAccount(null)
+    store.setAccount("user-1")
 
     expect(useChatStore.getState()).toMatchObject({
       activeId: id,
@@ -53,6 +55,15 @@ describe("聊天對話狀態", () => {
         ],
       }],
     })
+  })
+
+  it("啟動時清除無法歸屬帳號的舊版對話", async () => {
+    window.localStorage.setItem("bt-chat-v1", '{"state":{"conversations":[{"id":"legacy"}]}}')
+    vi.resetModules()
+    const { useChatStore: initializedStore } = await import("@/stores/chat")
+
+    expect(window.localStorage.getItem("bt-chat-v1")).toBeNull()
+    expect(initializedStore.getState()).toMatchObject({ conversations: [], activeId: null })
   })
 
   it("刪除目前對話時切換到其他對話", () => {
