@@ -21,7 +21,7 @@ from __future__ import annotations
 from typing import Any
 
 from app.guards.dlp.pii import DEFAULT_ENTITIES
-from app.policy.models import PolicySnapshot
+from app.policy.models import PolicySnapshot, ReviewPolicy
 
 __all__ = ["BALANCED", "DEFAULT_POLICIES", "OFF", "STRICT", "get_default"]
 
@@ -89,13 +89,14 @@ def _strict_stages() -> dict[str, dict[str, dict[str, Any]]]:
 
 
 OFF = PolicySnapshot(name="off", version=1, fail_fast=True, on_error="fail_open",
-                     guards={g: {"enabled": False} for g in _ALL_GUARDS})
+                     guards={g: {"enabled": False} for g in _ALL_GUARDS},
+                     review=ReviewPolicy(enabled=False))
 BALANCED = PolicySnapshot.model_validate(
     {"name": "balanced", "version": 1, "fail_fast": True, "on_error": "fail_closed",
      "stages": _BALANCED_STAGES})
 STRICT = PolicySnapshot.model_validate(
     {"name": "strict", "version": 1, "fail_fast": True, "on_error": "fail_closed",
-     "stages": _strict_stages()})
+     "stages": _strict_stages(), "review": {"medium_mode": "hold", "high_score": 0.7}})
 
 DEFAULT_POLICIES: dict[str, PolicySnapshot] = {"off": OFF, "balanced": BALANCED, "strict": STRICT}
 
