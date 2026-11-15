@@ -193,7 +193,9 @@ async def test_person_masked_in_sentence(guard: PIIGuard, text: str, expected: s
 @pytest.mark.parametrize(
     "text",
     # 只有姓氏（「黃先生」）無法識別個人，不遮罩；遮成「0先生」反而讓回答難以閱讀。
-    ["王道就是好好休息", "請問林口長庚怎麼去", "我是醫生，想掛號", "黃先生您好，請提供預約日期"],
+    ["王道就是好好休息", "請問林口長庚怎麼去", "我是醫生，想掛號", "黃先生您好，請提供預約日期",
+     # 中文姓名辨識不可命中英文或程式代碼
+     "judge_uncertain", "狀態為 judge_uncertain，請複查"],
 )
 async def test_person_negative_examples(guard: PIIGuard, text: str) -> None:
     res = await guard.check(make_ctx(text), {"entities": ["PERSON"], "threshold": 0.5})
@@ -232,3 +234,9 @@ async def test_twelve_digit_card_needs_context(guard: PIIGuard) -> None:
     card = _luhn_complete("6759", 12)
     assert (await guard.check(make_ctx(f"掛號序號 {card}"), {})).action is Action.ALLOW
     assert (await guard.check(make_ctx(f"刷卡卡號 {card}"), {})).action is Action.SANITIZE
+
+
+async def test_storage_redaction_keeps_ascii_codes() -> None:
+    from app.services.redaction import redact_for_storage
+
+    assert await redact_for_storage("judge_uncertain") == "judge_uncertain"
