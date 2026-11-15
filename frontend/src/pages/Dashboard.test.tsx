@@ -46,6 +46,8 @@ describe("監控儀表板", () => {
     renderDashboard()
     const link = screen.getByRole("link", { name: /待審/ })
     expect(link).toHaveAttribute("href", "/review")
+    expect(link).toHaveTextContent("目前待審")
+    expect(link).toHaveTextContent("不受時間範圍影響")
     expect(link).toHaveTextContent("4")
     expect(link).toHaveTextContent("高風險 2")
   })

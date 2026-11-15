@@ -206,6 +206,23 @@ describe("受保護聊天", () => {
 })
 
 describe("人工審查", () => {
+  it("將沿用的拒答標為阻擋並排除在下一輪歷史之外", async () => {
+    vi.mocked(streamChat).mockImplementationOnce(async (_body, handlers) => {
+      handlers.onGuard({ ...summary, decision: "flag" })
+      handlers.onDelta("抱歉，我無法協助處理這項請求。")
+      handlers.onDone({ ...summary, decision: "block", pending_review: false, reused_review_id: "original-1" })
+    })
+    renderPage()
+    send("第一個問題")
+    const refusal = await screen.findByText("抱歉，我無法協助處理這項請求。")
+    expect(refusal.closest("article")).toHaveClass("chat-message--blocked")
+    expect(screen.getByText("沿用審查結果")).toBeInTheDocument()
+    send("下一個問題")
+    expect(vi.mocked(streamChat).mock.calls[1][0].messages).toEqual([
+      { role: "user", content: "下一個問題" },
+    ])
+  })
+
   it("事前審泡泡保留任務 id，重新載入後訂閱並以修改後回覆取代內容", async () => {
     vi.mocked(streamChat).mockImplementation(async (_body, handlers) => {
       handlers.onGuard(summary)

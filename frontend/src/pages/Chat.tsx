@@ -279,7 +279,10 @@ export default function Chat() {
             },
           } })
         }
-        if (!blocked) {
+        if (!blocked && guard?.decision === "block") {
+          updateUncheckedInput("blocked")
+          patchReply({ status: "blocked" })
+        } else if (!blocked) {
           updateUncheckedInput("done")
           patchReply(guard?.pending_review && guard.review_task_id
             ? { status: "pending_review", text: REVIEW_PENDING }
