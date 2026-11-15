@@ -13,6 +13,7 @@ import hashlib
 import logging
 import re
 import threading
+import unicodedata
 from dataclasses import dataclass
 from typing import Any, Literal
 
@@ -234,12 +235,16 @@ def _salted_hash(value: str) -> str:
 
 MIN_PERSON_CHARS = 2
 """只有姓氏（例如「黃先生」的「黃」）無法識別個人，不當作人名。"""
-_CJK_NAME = re.compile(rf"[\u3400-\u4dbf\u4e00-\u9fff]{{{MIN_PERSON_CHARS},}}")
 
 
 def is_person_span(text: str, start: int, end: int) -> bool:
-    """中文姓名辨識的命中必須是至少兩個漢字；英文單字與程式代碼（如 judge_uncertain）不算。"""
-    return _CJK_NAME.fullmatch(text[start:end]) is not None
+    """命中範圍須含至少兩個漢字，允許夾有間隔號或空白。"""
+    return sum(
+        char == "〇" or unicodedata.name(char, "").startswith(
+            ("CJK UNIFIED IDEOGRAPH-", "CJK COMPATIBILITY IDEOGRAPH-"),
+        )
+        for char in text[start:end]
+    ) >= MIN_PERSON_CHARS
 
 
 def mask_person_name(value: str) -> str:
