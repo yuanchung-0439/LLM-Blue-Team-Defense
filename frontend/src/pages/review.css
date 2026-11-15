@@ -77,3 +77,8 @@
 @media (prefers-reduced-motion: reduce) {
   .review-row--new { animation: none; }
 }
+
+.review-suggested { font-weight: 700; color: var(--bt-text); }
+.review-reasons-title { margin: .9rem 0 .45rem; color: var(--bt-muted); font-size: .8rem; font-weight: 600; letter-spacing: .04em; }
+.review-reasons { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0; padding: 0; list-style: none; }
+.review-reasons code { display: inline-block; padding: .2rem .55rem; border: 1px solid var(--bt-border); border-radius: 999px; background: rgb(56 189 248 / 8%); color: var(--bt-text); font-size: .78rem; }
