@@ -11,6 +11,7 @@ from app.db.models.identity import (
     Tenant,
     User,
 )
+from app.db.models.review import ReviewTask
 
 __all__ = [
     "ApiKey",
@@ -28,6 +29,7 @@ __all__ = [
     "PromptTemplate",
     "Request",
     "Review",
+    "ReviewTask",
     "SecurityEvent",
     "Tenant",
     "User",

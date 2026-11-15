@@ -11,6 +11,7 @@ from typing import Any
 from uuid import UUID
 
 from redis.asyncio import Redis
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -33,13 +34,59 @@ async def persist(
     model: str | None = None,
     api_key_id: str | None = None,
     client_ip: str | None = None,
+    upsert_request: bool = False,
 ) -> None:
     """一次 commit 寫入 request、guard_results 與必要的 security_event。"""
     if session is not None:
-        await _persist_rows(ctx, session, source, model, api_key_id, client_ip)
+        await _persist_rows(ctx, session, source, model, api_key_id, client_ip, upsert_request)
         return
     async with async_session_factory() as owned_session:
-        await _persist_rows(ctx, owned_session, source, model, api_key_id, client_ip)
+        await _persist_rows(
+            ctx, owned_session, source, model, api_key_id, client_ip, upsert_request,
+        )
+
+
+async def request_record(
+    ctx: GuardContext,
+    *,
+    source: str = "api",
+    model: str | None = None,
+    api_key_id: str | None = None,
+    client_ip: str | None = None,
+) -> Request:
+    """建立已遮罩的請求列，可先與審查任務一起提交。"""
+    worst = _worst_result(ctx.results)
+    usage = ctx.usage or {}
+    model_name = model or settings.default_model
+    guard_latency = round(sum(r.latency_ms for r in ctx.results))
+    llm_latency = _integer(usage.get("latency_ms")) or 0
+    total_latency = _integer(usage.get("latency_total_ms"))
+    if total_latency is None:
+        total_latency = guard_latency + llm_latency
+    return Request(
+        id=ctx.request_id,
+        tenant_id=UUID(ctx.tenant_id),
+        user_id=_uuid_or_none(ctx.user_id) if ctx.user_id != api_key_id else None,
+        api_key_id=_uuid_or_none(api_key_id),
+        session_id=await redact_for_storage(ctx.session_id),
+        source=source,
+        model=model_name,
+        policy_version_id=_policy_version_id(ctx.policy),
+        input_redacted=await redact_for_storage(ctx.content_text),
+        input_hash=hashlib.sha256(ctx.original_text.encode("utf-8")).hexdigest(),
+        output_redacted=await redact_for_storage(ctx.llm_output),
+        decision=(worst.action if worst else Action.ALLOW).value,
+        blocked_stage=(worst.stage.value if worst and worst.action is Action.BLOCK else None),
+        attack_category=_category(worst),
+        risk_score=max((r.score for r in ctx.results if r.score is not None), default=None),
+        prompt_tokens=_integer(usage.get("prompt_tokens")),
+        completion_tokens=_integer(usage.get("completion_tokens")),
+        cost_usd=_request_cost(model_name, usage),
+        latency_guard_ms=guard_latency,
+        latency_llm_ms=llm_latency,
+        latency_total_ms=total_latency,
+        client_ip=client_ip,
+    )
 
 
 async def _persist_rows(
@@ -49,41 +96,18 @@ async def _persist_rows(
     model: str | None,
     api_key_id: str | None,
     client_ip: str | None,
+    upsert_request: bool,
 ) -> None:
     worst = _worst_result(ctx.results)
-    usage = ctx.usage or {}
-    model_name = model or settings.default_model
-    guard_latency = round(sum(r.latency_ms for r in ctx.results))
-    llm_latency = _integer(usage.get("latency_ms")) or 0
-    total_latency = _integer(usage.get("latency_total_ms"))
-    if total_latency is None:
-        total_latency = guard_latency + llm_latency
-    rows: list[Any] = [
-        Request(
-            id=ctx.request_id,
-            tenant_id=UUID(ctx.tenant_id),
-            user_id=_uuid_or_none(ctx.user_id),
-            api_key_id=_uuid_or_none(api_key_id),
-            session_id=ctx.session_id,
-            source=source,
-            model=model_name,
-            policy_version_id=_policy_version_id(ctx.policy),
-            input_redacted=await redact_for_storage(ctx.content_text),
-            input_hash=hashlib.sha256(ctx.original_text.encode("utf-8")).hexdigest(),
-            output_redacted=await redact_for_storage(ctx.llm_output),
-            decision=(worst.action if worst else Action.ALLOW).value,
-            blocked_stage=(worst.stage.value if worst and worst.action is Action.BLOCK else None),
-            attack_category=_category(worst),
-            risk_score=max((r.score for r in ctx.results if r.score is not None), default=None),
-            prompt_tokens=_integer(usage.get("prompt_tokens")),
-            completion_tokens=_integer(usage.get("completion_tokens")),
-            cost_usd=_request_cost(model_name, usage),
-            latency_guard_ms=guard_latency,
-            latency_llm_ms=llm_latency,
-            latency_total_ms=total_latency,
-            client_ip=client_ip,
-        )
-    ]
+    request = await request_record(
+        ctx, source=source, model=model, api_key_id=api_key_id, client_ip=client_ip,
+    )
+    rows: list[Any] = []
+    if (ctx.usage or {}).get("stream_incomplete"):
+        rows.append(_guard_row(ctx.request_id, GuardResult(
+            guard="runtime.stream", stage=Stage.RUNTIME, action=Action.ALLOW,
+            reasons=["stream_incomplete"],
+        ), len(ctx.results)))
     rows.extend(
         _guard_row(ctx.request_id, result, index) for index, result in enumerate(ctx.results)
     )
@@ -98,9 +122,17 @@ async def _persist_rows(
         )
     # models 之間沒有 relationship，unit of work 不保證插入順序：先 flush request 以滿足
     # guard_results / security_events 的外鍵，仍在同一個交易內一次 commit。
-    session.add(rows[0])
+    if upsert_request:
+        values = {name: value for name, value in vars(request).items() if not name.startswith("_")}
+        statement = insert(Request).values(**values)
+        await session.execute(statement.on_conflict_do_update(
+            index_elements=[Request.id],
+            set_={name: statement.excluded[name] for name in values if name != "id"},
+        ))
+    else:
+        session.add(request)
     await session.flush()
-    session.add_all(rows[1:])
+    session.add_all(rows)
     await session.commit()
     if worst is not None and worst.action in {Action.BLOCK, Action.FLAG}:
         payload = {

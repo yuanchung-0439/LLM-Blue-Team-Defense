@@ -66,3 +66,12 @@ async def chat(
 
 def _api_base(model: str) -> str | None:
     return settings.ollama_base_url if model.startswith("ollama/") else None
+
+
+async def embed(text: str) -> list[float]:
+    """以設定的模型向量化已遮罩問題。"""
+    model = settings.embedding_model
+    response = await litellm.aembedding(
+        model=model, input=[text], api_base=_api_base(model), timeout=5.0,
+    )
+    return [float(value) for value in response.data[0]["embedding"]]

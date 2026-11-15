@@ -14,6 +14,7 @@ import contextlib
 import logging
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from typing import Any
+from uuid import UUID
 
 from redis.asyncio import Redis
 
@@ -148,3 +149,20 @@ class ReloadSubscriber:
 
 def _decode(value: Any) -> str:
     return value.decode() if isinstance(value, bytes) else str(value)
+
+
+def review_channel(tenant_id: UUID, task_id: UUID | None = None) -> str:
+    tenant_channel = f"reviews:{tenant_id}"
+    return f"{tenant_channel}:{task_id}" if task_id is not None else tenant_channel
+
+
+async def publish_review(tenant_id: UUID, task_id: UUID, message: str) -> None:
+    """通知租戶管理端與該任務的使用端。"""
+    try:
+        async with Redis.from_url(settings.redis_url, socket_timeout=2) as client:
+            async with client.pipeline(transaction=False) as pipe:
+                pipe.publish(review_channel(tenant_id), message)
+                pipe.publish(review_channel(tenant_id, task_id), message)
+                await pipe.execute()
+    except Exception:
+        logger.warning("人工審查事件發布失敗：%s", task_id, exc_info=True)

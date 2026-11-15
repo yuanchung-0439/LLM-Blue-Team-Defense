@@ -24,6 +24,8 @@
 | Gateway | `/v1/chat/completions` | API Key | 受防禦的對話端點（OpenAI 相容） |
 | Gateway | `/v1/models` | API Key | 列出可用模型 |
 | Gateway | `/v1/guard/check` | API Key | 只做檢測不呼叫 LLM（給外部系統或評測用） |
+| 使用端審查 | `/v1/reviews/*` | JWT 或 API Key | 查詢自己的審查任務與完成通知 |
+| 管理端審查 | `/api/v1/review-tasks/*` | JWT（admin／analyst） | 審查佇列、決定與即時事件 |
 | Auth | `/api/v1/auth/*` | — | 登入、刷新 token、目前使用者 |
 | Playground | `/api/v1/playground/*` | JWT | 攻防演練：同時跑有防禦 / 無防禦 |
 | Policies | `/api/v1/policies/*` | JWT（admin） | 策略 CRUD、版本、啟用 |
@@ -83,12 +85,19 @@ Response（通過）：OpenAI 標準格式，另加 `x_guard` 摘要
 }
 ```
 
-`redacted_input` 是這一輪使用者訊息經過輸入端遮罩後的文字（Prompt 模板包裝之前），`redactions` 的位置對應這段文字，前端用來在對話泡泡標出被遮罩的片段。沒有 `dlp.pii` 執行結果時，兩個欄位皆為 `null`。已有 `dlp.pii` 結果的輸入在送進模型前被擋下時，`redacted_input` 為 `null`，`redactions` 為空陣列。串流回應把 `x_guard` 放在第一個 chunk。
+`redacted_input` 是這一輪使用者訊息經過輸入端遮罩後的文字（Prompt 模板包裝之前），`redactions` 的位置對應這段文字，前端用來在對話泡泡標出被遮罩的片段。沒有 `dlp.pii` 執行結果時，兩個欄位皆為 `null`。已有 `dlp.pii` 結果的輸入在送進模型前被擋下時，`redacted_input` 為 `null`，`redactions` 為空陣列。串流回應在第一個 chunk 的 `x_guard` 提供輸入摘要。
 
 防禦策略擋下對話時回 HTTP 200 與安全拒答，讓前端和 SDK 依一般對話回應處理。`finish_reason="content_filter"`，`x_guard.decision="block"`。
 限流時回 HTTP 429。
 
 > 一致的拒答格式可減少狀態碼透露的攔截資訊。管理端可用 `request_id` 查詢細節。
+
+### Gateway 人工審查
+
+- `x_guard` 新增 `risk_level`、`pending_review`、`review_task_id` 和 `reused_review_id`。事前審查回覆「這則訊息需要人工審查，審查完成後會在這裡顯示回覆。」，`finish_reason="stop"` 且 `pending_review=true`。事後審查帶任務 ID，低風險或事後審查的 `pending_review=false`。沿用時回傳先前的最終回覆，`reused_review_id` 指向原任務。
+- 串流首個 `x_guard` 維持輸入摘要，`[DONE]` 前補送最終摘要，`choices[0].delta={}`、`finish_reason=null`。最終摘要包含輸出判定、觸發項目與審查資訊。
+- `GET /v1/reviews/{task_id}` 使用 JWT 或 API Key，僅限任務擁有者。回傳 `id`、`status`、`risk_level`、`final_reply`、`decided_at`。
+- `GET /v1/reviews/{task_id}/stream` 使用相同權限。決定後送出 `event: review`，資料格式同查詢端點。已完成時立即送出一筆後結束，等待時每 15 秒送註解行保活。
 
 ### `POST /v1/guard/check`
 
@@ -173,6 +182,21 @@ Response（通過）：OpenAI 標準格式，另加 `x_guard` 摘要
 ### 4.8 Demo 與演練台串流
 
 演練台 SSE、一鍵連發、Demo 重置 / 預熱 / 背景流量等端點，見 [10 前端操作與展示規劃 §10](10-前端操作與展示規劃.md#10-展示端點與事件格式)。
+
+### 4.9 人工審查任務
+
+管理端限同租戶的 admin 或 analyst。
+
+| 方法 | 路徑 | 行為 |
+|---|---|---|
+| GET | `/api/v1/review-tasks` | 依 `status`、`risk_level` 篩選，按高風險優先、建立時間由舊到新排序。接受 `limit`（預設 50）與 `cursor`，回傳 `items`、`next_cursor` 和 `counts.pending`、`counts.pending_high`。計數為全租戶待審任務。 |
+| GET | `/api/v1/review-tasks/{id}` | 回傳任務與事件詳情同格式的 `guard_results`，背景稽核完成後即可查到逐層結果。 |
+| POST | `/api/v1/review-tasks/{id}/decision` | 接受 `action`（`approve`、`edit`、`reject`）、`reply`、`comment`。`edit` 需提供回覆，送出前執行個資遮罩。回傳更新後的任務，任務已完成時回 409。 |
+| GET | `/api/v1/review-tasks/stream` | 以 SSE 推送 `review_created`、`review_decided`，資料為下述任務格式。 |
+
+任務欄位包含 `id`、`request_id`、`tenant_id`、`user_id`、`username`、`risk_level`、`mode`、`status`、`reasons`、`triggered`（每筆含 `guard`、`action`）、`user_message`、`draft_reply`、`suggested_action`、`final_reply`、`reviewer`、`comment`、`reused_from`、`created_at`、`decided_at`。狀態可為 `pending`、`approved`、`edited`、`rejected` 或 `reused`。
+
+策略 JSON 以頂層 `review` 儲存 `enabled`、`medium_mode`、`high_mode`、`high_score`、`high_guards`、`low_moderation_categories` 與 `reuse`（`enabled`、`similarity`）。
 
 ## 5. 共通規範
 

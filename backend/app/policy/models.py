@@ -23,13 +23,33 @@ from pydantic import BaseModel, Field, model_validator
 
 from app.guards.base import BaseGuard, Stage
 
-__all__ = ["PolicySnapshot", "PolicyValidationError", "validate_guard_configs"]
+__all__ = ["PolicySnapshot", "PolicyValidationError", "ReviewPolicy", "validate_guard_configs"]
 
 _STAGES = {s.value for s in Stage}
 
 
 class PolicyValidationError(ValueError):
     """策略內容與已載入的 Guard 設定模型不相容。"""
+
+
+ReviewMode = Literal["post", "hold"]
+
+
+class ReviewReusePolicy(BaseModel):
+    enabled: bool = True
+    similarity: float = Field(default=0.92, ge=0, le=1)
+
+
+class ReviewPolicy(BaseModel):
+    enabled: bool = True
+    medium_mode: ReviewMode = "post"
+    high_mode: ReviewMode = "hold"
+    high_score: float = Field(default=0.85, ge=0, le=1)
+    high_guards: list[str] = Field(default_factory=lambda: [
+        "prompt.injection", "prompt.judge", "output.leak", "output.keyword",
+    ])
+    low_moderation_categories: list[str] = Field(default_factory=lambda: ["S6", "S7"])
+    reuse: ReviewReusePolicy = Field(default_factory=ReviewReusePolicy)
 
 
 class PolicySnapshot(BaseModel):
@@ -44,12 +64,21 @@ class PolicySnapshot(BaseModel):
     guards: dict[str, dict[str, Any]] = Field(default_factory=dict)
     """Guard 名稱 → 設定；`enabled` 未寫時視為 true。"""
 
+    review: ReviewPolicy = Field(default_factory=ReviewPolicy)
+
     @model_validator(mode="before")
     @classmethod
     def _flatten_stages(cls, data: Any) -> Any:
-        if not isinstance(data, Mapping) or "stages" not in data:
+        if not isinstance(data, Mapping):
             return data
         out = {k: v for k, v in data.items() if k != "stages"}
+        if "review" not in out:
+            if out.get("name") == "off":
+                out["review"] = {"enabled": False}
+            elif out.get("name") == "strict":
+                out["review"] = {"medium_mode": "hold", "high_score": 0.7}
+        if "stages" not in data:
+            return out
         guards: dict[str, dict[str, Any]] = dict(out.get("guards") or {})
         for stage, items in (data.get("stages") or {}).items():
             if stage not in _STAGES:
@@ -77,7 +106,7 @@ class PolicySnapshot(BaseModel):
             stage, short = name.split(".", 1)
             stages.setdefault(stage, {})[short] = cfg
         return {"version": self.version, "fail_fast": self.fail_fast, "on_error": self.on_error,
-                "stages": stages}
+                "stages": stages, "review": self.review.model_dump(mode="json")}
 
 
 def validate_guard_configs(
