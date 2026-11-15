@@ -433,6 +433,16 @@ def test_review_hold_and_post(client, review_setup, guard, pending):
     assert "0912345678" not in item["draft_reply"]
 
 
+def test_review_keeps_guard_reason_codes_readable(client, review_setup):
+    # 判斷依據是 Guard 產生的代碼，不是使用者內容；不可被人名辨識誤遮（例如 judge_uncertain）
+    guard = make_guard("prompt.injection", Stage.PROMPT, Action.FLAG,
+                       reasons=["judge_uncertain", "deberta=1.00"])
+    app.state.guards = {Stage.PROMPT: [guard]}
+    summary = post(client, review_setup).json()["x_guard"]
+    item = client.get(f"/api/v1/review-tasks/{summary['review_task_id']}").json()
+    assert item["reasons"] == ["judge_uncertain", "deberta=1.00"]
+
+
 @pytest.mark.parametrize("action", ["approve", "edit", "reject"])
 def test_review_decision_reuse_and_user_stream(client, review_setup, monkeypatch, action):
     app.state.guards = {
