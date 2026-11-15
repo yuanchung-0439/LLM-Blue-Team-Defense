@@ -1,5 +1,30 @@
 /** 策略管理：由後端 `GET /api/v1/guards` 的 Pydantic JSON Schema 推導表單欄位。 */
 
+import { z } from "zod"
+
+const reviewMode = z.enum(["post", "hold"])
+export const reviewThreshold = z.number().min(0).max(1)
+export const reviewSchema = z.object({
+  enabled: z.boolean().default(true),
+  medium_mode: reviewMode.default("post"),
+  high_mode: reviewMode.default("hold"),
+  high_score: reviewThreshold.default(0.85),
+  high_guards: z.array(z.string()).default(["prompt.injection", "prompt.judge", "output.leak", "output.keyword"]),
+  low_moderation_categories: z.array(z.string()).default(["S6", "S7"]),
+  reuse: z.object({
+    enabled: z.boolean().default(true),
+    similarity: reviewThreshold.default(0.92),
+  }).default({}),
+}).passthrough()
+
+export type ReviewPolicy = z.infer<typeof reviewSchema>
+
+export function defaultReviewPolicy(name: string): ReviewPolicy {
+  if (name === "off") return reviewSchema.parse({ enabled: false })
+  if (name === "strict") return reviewSchema.parse({ medium_mode: "hold", high_score: 0.7 })
+  return reviewSchema.parse({})
+}
+
 export type JsonValue = null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue }
 export type GuardConfig = Record<string, JsonValue>
 
@@ -7,6 +32,7 @@ export interface PolicyConfig {
   version?: number
   fail_fast: boolean
   on_error: "fail_open" | "fail_closed"
+  review?: ReviewPolicy
   stages: Record<string, Record<string, GuardConfig>>
 }
 
