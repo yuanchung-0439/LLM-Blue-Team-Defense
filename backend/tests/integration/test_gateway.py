@@ -394,3 +394,216 @@ def test_gateway_strips_echoed_delimiters_from_answer(
     response = post(client, "年假怎麼請？")
 
     assert response.json()["choices"][0]["message"]["content"] == "年假請在人資系統申請。"
+
+
+@pytest.fixture
+def review_setup(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> Any:
+    from uuid import UUID, uuid4
+
+    from app.core.deps import get_current_user
+
+    assert CALLER is not None
+    admin = SimpleNamespace(
+        role="analyst", id=UUID(CALLER.user_id), tenant_id=UUID(CALLER.tenant_id),
+    )
+    monkeypatch.setitem(app.dependency_overrides, get_current_user, lambda: admin)
+    use_llm(monkeypatch, FakeLLM("請攜帶證件，手機 0912345678。"))
+    return f"審查測試 {uuid4()}"
+
+
+@pytest.mark.parametrize(("guard", "pending"), [("prompt.injection", True), ("prompt.fake", False)])
+def test_review_hold_and_post(client, review_setup, guard, pending):
+    app.state.guards = {Stage.PROMPT: [make_guard(guard, Stage.PROMPT, Action.FLAG)]}
+    data = post(client, f"{review_setup} A123456789").json()
+    summary = data["x_guard"]
+    assert summary["pending_review"] is pending
+    assert summary["risk_level"] == ("high" if pending else "medium")
+    assert summary["decision"] == "flag"
+    assert data["choices"][0]["finish_reason"] == "stop"
+    expected = "這則訊息需要人工審查，審查完成後會在這裡顯示回覆。"
+    assert data["choices"][0]["message"]["content"] == (
+        expected if pending else "請攜帶證件，手機 0912345678。"
+    )
+    detail = client.get(f"/api/v1/review-tasks/{summary['review_task_id']}")
+    assert detail.status_code == 200
+    item = detail.json()
+    assert item["mode"] == ("hold" if pending else "post")
+    assert item["guard_results"][0]["guard"] == guard
+    assert "A123456789" not in item["user_message"]
+    assert "0912345678" not in item["draft_reply"]
+
+
+@pytest.mark.parametrize("action", ["approve", "edit", "reject"])
+def test_review_decision_reuse_and_user_stream(client, review_setup, monkeypatch, action):
+    app.state.guards = {
+        Stage.PROMPT: [make_guard("prompt.injection", Stage.PROMPT, Action.FLAG)]
+    }
+    key = post(client, review_setup).json()["x_guard"]["review_task_id"]
+    admin_path = f"/api/v1/review-tasks/{key}"
+    body = {"action": action, "reply": "請聯絡 0912345678。" if action == "edit" else None}
+    decision = client.post(f"{admin_path}/decision", json=body)
+    assert decision.status_code == 200
+    reviewed = decision.json()
+    assert reviewed["status"] == {"approve": "approved", "edit": "edited", "reject": "rejected"}[
+        action
+    ]
+    assert "0912345678" not in reviewed["final_reply"]
+    expected = {
+        "approve": reviewed["draft_reply"],
+        "edit": "請聯絡 <TW_MOBILE>。",
+        "reject": "抱歉，我無法協助處理這項請求。",
+    }
+    assert reviewed["final_reply"] == expected[action]
+    assert client.post(f"{admin_path}/decision", json=body).status_code == 409
+
+    reused = post(client, f"  {review_setup}  ").json()
+    assert reused["x_guard"]["reused_review_id"] == key
+    assert reused["x_guard"]["pending_review"] is False
+    assert reused["choices"][0]["message"]["content"] == expected[action]
+
+    own = f"/v1/reviews/{key}"
+    assert client.get(own).json()["final_reply"] == expected[action]
+    stream = client.get(f"{own}/stream")
+    assert stream.text.count("event: review") == 1
+    assert expected[action] in stream.text
+
+    assert CALLER is not None
+    from uuid import uuid4
+
+    other = AuthenticatedCaller(user_id=str(uuid4()), tenant_id=CALLER.tenant_id)
+    monkeypatch.setitem(app.dependency_overrides, get_caller, lambda: other)
+    assert client.get(own).status_code == 404
+    assert client.get(f"{own}/stream").status_code == 404
+
+
+def test_review_similarity_reuse(client, review_setup, monkeypatch):
+    import random
+
+    from app.review import service
+
+    rng = random.Random(review_setup)
+    vector = [rng.choice([-1.0, 1.0]) for _ in range(1024)]
+
+    async def embed(question: str) -> list[float]:
+        return vector
+
+    monkeypatch.setattr(service, "embed_question", embed)
+    app.state.guards = {
+        Stage.PROMPT: [make_guard("prompt.injection", Stage.PROMPT, Action.FLAG)]
+    }
+    key = post(client, review_setup).json()["x_guard"]["review_task_id"]
+    assert client.post(
+        f"/api/v1/review-tasks/{key}/decision", json={"action": "approve"},
+    ).is_success
+    result = post(client, f"{review_setup} 改寫").json()
+    assert result["x_guard"]["reused_review_id"] == key
+
+
+@pytest.mark.parametrize("early", [True, False])
+def test_review_stream_summary(client, review_setup, monkeypatch, early):
+    if early:
+        app.state.guards = {
+            Stage.PROMPT: [make_guard("prompt.injection", Stage.PROMPT, Action.FLAG)]
+        }
+    else:
+        app.state.guards = {
+            Stage.OUTPUT: [make_guard("output.leak", Stage.OUTPUT, Action.FLAG)]
+        }
+        async def fake_llm(*args, **kwargs):
+            async def chunks():
+                yield SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(
+                    content="模型草稿。",
+                ))])
+            return chunks()
+
+        monkeypatch.setattr(llm_client, "chat", fake_llm)
+    response = post(client, review_setup, stream=True)
+    payloads = [line.removeprefix("data: ") for line in response.text.splitlines() if line]
+    assert payloads[-1] == "[DONE]"
+    chunks = [json.loads(payload) for payload in payloads[:-1]]
+    assert "pending_review" not in chunks[0]["x_guard"]
+    final = chunks[-1]
+    assert final["choices"] == [{"index": 0, "delta": {}, "finish_reason": None}]
+    assert final["x_guard"]["risk_level"] == "high"
+    assert final["x_guard"]["pending_review"] is early
+    task_id = final["x_guard"]["review_task_id"]
+    assert client.get(f"/api/v1/review-tasks/{task_id}").json()["mode"] == (
+        "hold" if early else "post"
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("send_failure", [False, True])
+async def test_review_stream_disconnect_audits_sent_text(monkeypatch, send_failure):
+    from fastapi import BackgroundTasks
+    from starlette.requests import ClientDisconnect
+
+    from app.api import gateway
+    from app.pipeline.decision import Decision
+    from app.schemas.openai import summarize_guard_context
+
+    async def chunks():
+        yield SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(
+            content="已送出。未送完",
+        ))])
+
+    async def is_disconnected():
+        return not send_failure
+
+    seen = []
+
+    async def persist(ctx):
+        seen.append((ctx.llm_output, ctx.usage.get("stream_incomplete")))
+
+    async def send(message):
+        if send_failure and '"content":"未送完"'.encode() in message.get("body", b""):
+            raise OSError("連線已關閉")
+
+    async def receive():
+        return {"type": "http.disconnect"}
+
+    async def finalize(ctx, *args, **kwargs):
+        return summarize_guard_context(ctx), None
+
+    monkeypatch.setattr(gateway, "_review_reply", finalize)
+    request = SimpleNamespace(is_disconnected=is_disconnected, client=None)
+    ctx = GuardContext(
+        request_id="req_test", tenant_id="tenant", user_id="user", messages=[], original_text="",
+    )
+    background = BackgroundTasks()
+    background.add_task(persist, ctx)
+    response = gateway.GuardedStreamingResponse(
+        gateway._stream_body(ctx, chunks(), request, {}, "fake", 0, 0, None, Decision()),
+        media_type="text/event-stream", background=background,
+    )
+    scope = {"type": "http", "asgi": {"spec_version": "2.4"}}
+    if send_failure:
+        with pytest.raises(ClientDisconnect):
+            await response(scope, receive, send)
+    else:
+        await response(scope, receive, send)
+    assert seen == [("已送出。", True)]
+
+
+def test_review_queue_orders_and_counts_pending(client, review_setup):
+    task_ids = []
+    for guard in ("prompt.fake", "prompt.injection"):
+        app.state.guards = {Stage.PROMPT: [make_guard(guard, Stage.PROMPT, Action.FLAG)]}
+        result = post(client, f"{review_setup} {guard}").json()
+        task_ids.append(result["x_guard"]["review_task_id"])
+
+    path = "/api/v1/review-tasks"
+    first = client.get(
+        path, params={"status": "pending", "risk_level": "", "cursor": "", "limit": 1},
+    )
+    assert first.status_code == 200
+    page = first.json()
+    assert len(page["items"]) == 1 and page["items"][0]["risk_level"] == "high"
+    assert page["counts"]["pending"] >= 2 and page["counts"]["pending_high"] >= 1
+    assert page["next_cursor"] == page["items"][0]["id"]
+    second = client.get(path, params={"status": "pending", "limit": 200,
+                                      "cursor": page["next_cursor"]}).json()
+    assert page["items"][0]["id"] not in {item["id"] for item in second["items"]}
+    ordered = [item["id"] for item in page["items"] + second["items"] if item["id"] in task_ids]
+    assert ordered == task_ids[::-1]
+    assert second["counts"] == page["counts"]
