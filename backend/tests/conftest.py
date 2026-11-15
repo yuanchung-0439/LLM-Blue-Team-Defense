@@ -10,6 +10,7 @@ os.environ.setdefault(
     "postgresql+asyncpg://blueteam:change-me@localhost:5432/blueteam",
 )
 os.environ.setdefault("REDIS_URL", "redis://localhost:6379/0")
+os.environ.setdefault("LITELLM_LOCAL_MODEL_COST_MAP", "True")
 os.environ.setdefault("JWT_SECRET", "test-only-placeholder-secret-at-least-32-bytes")
 os.environ.setdefault("PII_SALT", "test-only-placeholder-salt")
 # 單元測試 / CI 不下載、不載入 HF 模型（Prompt Guard 2 需授權）；實際模型以 RUN_MODEL_TESTS=1 另測
@@ -38,3 +39,13 @@ def allow_all_policy_engine() -> object:
             return _AllEnabled(name="test-allow-all")
 
     return _Engine()
+
+@pytest.fixture(autouse=True)
+def no_external_embedding(monkeypatch: pytest.MonkeyPatch) -> None:
+    """未指定假向量的測試只啟用問題雜湊。"""
+    import litellm
+
+    async def unavailable(*args: object, **kwargs: object) -> None:
+        raise RuntimeError("測試未設定假向量")
+
+    monkeypatch.setattr(litellm, "aembedding", unavailable)
