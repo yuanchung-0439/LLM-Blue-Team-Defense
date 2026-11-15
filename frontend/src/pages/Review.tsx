@@ -228,8 +228,13 @@ function ReviewDetails({ task, onDecided }: { task: ReviewDetail; onDecided: (id
       </section>
       <section>
         <h3>建議處置</h3>
-        <p>{task.suggested_action === "approve" ? "放行" : "拒答"}</p>
-        {task.reasons.length > 0 && <ul>{task.reasons.map((reason, index) => <li key={index}>{reason}</li>)}</ul>}
+        <p className="review-suggested">{task.suggested_action === "approve" ? "放行" : "拒答"}</p>
+        {task.reasons.length > 0 && <>
+          <h4 className="review-reasons-title">判斷依據</h4>
+          <ul className="review-reasons">
+            {task.reasons.map((reason, index) => <li key={index}><code>{reason}</code></li>)}
+          </ul>
+        </>}
       </section>
       <section className="review-guards" aria-label="Guard 判定明細">
         <h3>各層判斷</h3>
