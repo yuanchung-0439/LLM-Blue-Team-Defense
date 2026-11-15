@@ -89,13 +89,16 @@ export async function streamChat(
         }
 
         const chunk = JSON.parse(data) as ChatChunk
+        const choice = chunk.choices?.find((item) => item.index === 0)
         if (chunk.x_guard) {
-          summary = chunk.x_guard
-          if (refused) summary = { ...summary, decision: "block" }
-          handlers.onGuard(summary)
+          const final = choice
+            ? choice.finish_reason === null && Object.keys(choice.delta).length === 0
+            : summary !== undefined
+          summary = refused ? { ...chunk.x_guard, decision: "block" } : chunk.x_guard
+          // 首段用於輸入遮罩，最終摘要隨完成通知套用。
+          if (!final) handlers.onGuard(summary)
         }
 
-        const choice = chunk.choices?.find((item) => item.index === 0)
         if (!choice || refused) return
         if (choice.finish_reason === "content_filter") {
           refuse(choice.delta.refusal || choice.delta.content)

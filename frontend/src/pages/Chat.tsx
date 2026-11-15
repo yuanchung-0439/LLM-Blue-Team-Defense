@@ -1,19 +1,21 @@
-import { ArrowUp, Plus, ShieldCheck, Trash2, X } from "lucide-react"
+import { ArrowUp, LoaderCircle, Plus, ShieldCheck, Trash2, X } from "lucide-react"
 import { type FormEvent, useEffect, useRef, useState } from "react"
 import { Link } from "react-router-dom"
 
 import { streamChat, type ChatRequestBody } from "@/api/chatStream"
 import { useSystemInfo } from "@/api/hooks"
-import type { GuardSummary } from "@/api/types"
+import type { GuardSummary, UserReview } from "@/api/types"
 import { PageHeader } from "@/components/layout/PageHeader"
 import { RedactedText } from "@/components/chat/RedactedText"
 import { DecisionBadge } from "@/components/pipeline/DecisionBadge"
+import { useSSE } from "@/hooks/useSSE"
 import { useAuthStore } from "@/stores/auth"
-import { UNFINISHED_INPUT, UNSAVED_INPUT, useChatStore, type ChatMessageView } from "@/stores/chat"
+import { REVIEW_PENDING, UNFINISHED_INPUT, UNSAVED_INPUT, useChatStore, type ChatMessageView } from "@/stores/chat"
 
 import "./chat.css"
 
 const HIDDEN_INPUT = "（內容已隱藏）"
+const REVIEW_RESULT = { approved: "放行", edited: "修改後送出", rejected: "拒答", reused: "沿用審查結果" } as const
 
 interface Attempt {
   conversationId: string
@@ -51,6 +53,25 @@ function eventPath(requestId: string) {
   return `/events/${encodeURIComponent(requestId)}`
 }
 
+function PendingReview({ conversationId, message, taskId }: {
+  conversationId: string; message: ChatMessageView; taskId: string
+}) {
+  const { close } = useSSE(`${import.meta.env.VITE_API_BASE || ""}/v1/reviews/${encodeURIComponent(taskId)}/stream`, {
+    onMessage: ({ event, data }) => {
+      if (event !== "review" || !data) return
+      const result = JSON.parse(data) as UserReview
+      if (result.id !== taskId || result.status === "pending" || !message.guard) return
+      const blocked = result.status === "rejected"
+      const guard: GuardSummary = { ...message.guard, decision: blocked ? "block" : "allow", pending_review: false }
+      close()
+      useChatStore.getState().updateMessage(conversationId, message.id, {
+        text: result.final_reply ?? "", status: blocked ? "blocked" : "done", guard, reviewStatus: result.status,
+      })
+    },
+  })
+  return null
+}
+
 function ChatBubble({
   message,
   canViewEvents,
@@ -67,12 +88,26 @@ function ChatBubble({
       {message.status === "checking" && (
         <div className="chat-message-status"><ShieldCheck aria-hidden="true" /> 檢查中</div>
       )}
+      {message.status === "pending_review" && (
+        <div className="chat-message-status chat-review-pending" role="status">
+          <LoaderCircle aria-hidden="true" /> 審查中
+        </div>
+      )}
       {text && <div className="chat-message-text">
         {message.role === "user"
           ? <RedactedText text={text} findings={redactionFindings(message)} />
           : text}
         {message.status === "streaming" && <span className="chat-cursor" aria-hidden="true" />}
       </div>}
+      {message.role === "assistant" && message.guard && (message.status === "done" || message.status === "blocked") && (
+        <div className="chat-message-status">
+          <DecisionBadge action={message.guard.decision} size="sm" />
+          {message.reviewStatus && <span>{REVIEW_RESULT[message.reviewStatus]}</span>}
+        </div>
+      )}
+      {message.guard?.reused_review_id && message.reviewStatus !== "reused" && (
+        <div className="chat-message-status">沿用審查結果</div>
+      )}
       {message.status === "blocked" && message.requestId && (
         <div className="chat-message-status">
           request_id{" "}
@@ -246,7 +281,9 @@ export default function Chat() {
         }
         if (!blocked) {
           updateUncheckedInput("done")
-          patchReply({ status: "done" })
+          patchReply(guard?.pending_review && guard.review_task_id
+            ? { status: "pending_review", text: REVIEW_PENDING }
+            : { status: "done" })
         }
         finish()
       },
@@ -294,6 +331,12 @@ export default function Chat() {
           <ShieldCheck aria-hidden="true" /> 本次防護
         </button>
       } />
+      {conversations.flatMap(({ id, messages }) => messages.map((message) => {
+        const taskId = message.guard?.review_task_id
+        return message.status === "pending_review" && taskId
+          ? <PendingReview key={message.id} conversationId={id} message={message} taskId={taskId} />
+          : null
+      }))}
       <div className="chat-layout">
         <aside className="card chat-conversations" aria-label="對話列表">
           <h2 className="section-title">對話列表</h2>

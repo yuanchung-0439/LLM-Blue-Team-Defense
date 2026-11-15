@@ -48,6 +48,10 @@
 }
 .chat-message--user { align-self: flex-end; background: var(--bt-surface-raised); }
 .chat-message--checking, .chat-muted, .chat-message-status { color: var(--bt-muted); }
+.chat-message--pending_review { border-color: var(--decision-flag); }
+.chat-review-pending { color: var(--decision-flag); margin-bottom: .45rem; }
+.chat-review-pending svg { animation: chat-review-spin .9s linear infinite; }
+@keyframes chat-review-spin { to { transform: rotate(360deg); } }
 .chat-message--blocked { border-color: var(--decision-block); }
 .chat-message--streaming:empty { display: none; }
 .chat-message-text { white-space: pre-wrap; }
@@ -64,7 +68,7 @@
 }
 @keyframes chat-pulse { to { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) {
-  .chat-message--checking svg, .chat-cursor { animation: none; }
+  .chat-message--checking svg, .chat-cursor, .chat-review-pending svg { animation: none; }
 }
 .chat-composer {
   display: flex;
