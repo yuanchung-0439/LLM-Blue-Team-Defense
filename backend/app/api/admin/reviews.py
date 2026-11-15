@@ -1,5 +1,6 @@
 """管理端人工審查佇列、決定與即時事件。"""
 
+import asyncio
 import json
 from collections.abc import AsyncIterator
 from typing import Annotated, Literal
@@ -87,16 +88,20 @@ async def stream_reviews(current_user: Reviewer, session: Session) -> EventSourc
     await session.rollback()
 
     async def events() -> AsyncIterator[ServerSentEvent]:
-        async with Redis.from_url(settings.redis_url, decode_responses=True) as redis:
-            async with redis.pubsub() as subscription:
-                await subscription.subscribe(review_channel(tenant_id))
-                async for message in subscription.listen():
-                    if message["type"] == "message":
-                        payload = json.loads(message["data"])
-                        yield ServerSentEvent(
-                            event=payload["event"],
-                            data=json.dumps(payload["data"], ensure_ascii=False),
-                        )
+        try:
+            async with asyncio.timeout(service.REVIEW_STREAM_TIMEOUT):
+                async with Redis.from_url(settings.redis_url, decode_responses=True) as redis:
+                    async with redis.pubsub() as subscription:
+                        await subscription.subscribe(review_channel(tenant_id))
+                        async for message in subscription.listen():
+                            if message["type"] == "message":
+                                payload = json.loads(message["data"])
+                                yield ServerSentEvent(
+                                    event=payload["event"],
+                                    data=json.dumps(payload["data"], ensure_ascii=False),
+                                )
+        except TimeoutError:
+            return
 
     return EventSourceResponse(events(), ping=15)
 

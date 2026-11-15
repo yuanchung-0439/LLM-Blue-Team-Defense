@@ -12,7 +12,7 @@ from typing import Literal
 from uuid import UUID
 
 from fastapi import HTTPException
-from sqlalchemy import Float, Select, literal, select
+from sqlalchemy import Float, Select, false, literal, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -30,6 +30,7 @@ from app.services.audit_log import write_audit_log
 from app.services.redaction import redact_for_storage
 
 logger = logging.getLogger(__name__)
+REVIEW_STREAM_TIMEOUT = 600
 _DECIDED = ("approved", "edited", "rejected")
 _STATUS: dict[str, ResolvedStatus] = {
     "approve": "approved", "edit": "edited", "reject": "rejected",
@@ -97,7 +98,7 @@ async def create_task(
     cfg: ReviewPolicy,
     *,
     allow_reuse: bool = True,
-) -> ReviewTaskResponse:
+) -> tuple[ReviewTaskResponse, bool]:
     user_message = request.input_redacted or ""
     question = " ".join(unicodedata.normalize("NFKC", user_message).split())
     # 正規化可能讓全形個資變成可辨識格式，向量化前再遮罩一次。
@@ -105,20 +106,29 @@ async def create_task(
     question_hash = hashlib.sha256(question.encode("utf-8")).hexdigest()
     previous = None
     embedding = None
-    decided = select(ReviewTask).where(
+    if request.user_id is not None:
+        owner = ReviewTask.user_id == request.user_id
+    elif request.api_key_id is not None:
+        owner = ReviewTask.user_id.is_(None) & (Request.api_key_id == request.api_key_id)
+    else:
+        owner = false()
+    decided = select(ReviewTask).join(Request, ReviewTask.request_id == Request.id).where(
         ReviewTask.tenant_id == request.tenant_id,
+        ReviewTask.policy_version_id == request.policy_version_id,
         ReviewTask.status.in_(_DECIDED),
         ReviewTask.final_reply.is_not(None),
+        or_(ReviewTask.status == "rejected", owner),
     )
+    can_reuse = allow_reuse and request.policy_version_id is not None
     if cfg.reuse.enabled:
-        if allow_reuse:
+        if can_reuse:
             previous = await session.scalar(
                 decided.where(ReviewTask.question_hash == question_hash)
                 .order_by(ReviewTask.decided_at.desc(), ReviewTask.id).limit(1),
             )
         if previous is None and question:
             embedding = await embed_question(question)
-            if allow_reuse and embedding is not None:
+            if can_reuse and embedding is not None:
                 distance = ReviewTask.embedding.op("<=>", return_type=Float())(
                     literal(embedding, type_=ReviewVector()),
                 )
@@ -135,12 +145,15 @@ async def create_task(
     # 先寫入外鍵需要的請求列，完整 Guard 稽核由閘道背景補上。
     session.add(request)
     await session.flush()
+    reused_rejection = previous is not None and previous.status == "rejected"
+    final_reply = previous.final_reply if previous is not None else None
     task = ReviewTask(
         request_id=request.id, tenant_id=request.tenant_id, user_id=request.user_id,
+        policy_version_id=request.policy_version_id,
         risk_level=risk.level, mode=mode, status="reused" if previous else "pending",
         reasons=reasons, triggered=triggered, user_message=user_message,
         draft_reply=request.output_redacted, suggested_action=risk.suggested_action,
-        final_reply=previous.final_reply if previous else None,
+        final_reply=REFUSAL if reused_rejection else final_reply,
         reused_from=previous.id if previous else None, question_hash=question_hash,
         embedding=embedding, decided_at=datetime.now(UTC) if previous else None,
     )
@@ -149,7 +162,7 @@ async def create_task(
     response = await get_task(session, task.tenant_id, task.id)
     await session.commit()
     await _publish("review_created", response)
-    return response
+    return response, reused_rejection
 
 
 async def decide(

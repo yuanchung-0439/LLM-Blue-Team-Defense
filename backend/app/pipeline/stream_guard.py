@@ -14,7 +14,7 @@ import re
 from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from typing import Any
 
-from app.guards.base import BaseGuard, Stage
+from app.guards.base import Action, BaseGuard, Stage
 from app.guards.prompt.template import strip_delimiter_echo
 from app.pipeline.context import GuardContext
 from app.pipeline.decision import Decision
@@ -224,7 +224,7 @@ async def guarded_stream(
         if out.blocked:
             ctx.llm_output = sent
         summary, replacement = await finalize(out, bool(sent))
-        if out.blocked:
+        if out.blocked or summary.decision is Action.BLOCK:
             yield sse(_chunk(ctx, model, ChunkDelta(content=REFUSAL, refusal=REFUSAL),
                              finish="content_filter"))
             sent += REFUSAL

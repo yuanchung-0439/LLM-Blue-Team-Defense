@@ -225,9 +225,11 @@ async def chat_completions(
         return _blocked_response(ctx, decision, model, background)
 
     cfg = ctx.policy.review
-    buffered = body.stream and cfg.enabled and cfg.high_mode == "hold" and (
-        assess(ctx, decision, Decision(), cfg).level == "high"
-    )
+    buffered = False
+    if body.stream and cfg.enabled:
+        input_risk = assess(ctx, decision, Decision(), cfg).level
+        buffered = ((input_risk == "medium" and cfg.medium_mode == "hold")
+                    or (input_risk == "high" and cfg.high_mode == "hold"))
     initial = summarize_guard_context(ctx) if buffered else None
     t_llm = time.perf_counter()
     try:
@@ -261,7 +263,7 @@ async def chat_completions(
     _record_total(ctx, t0)
     summary, replacement = await _review_reply(
         ctx, decision, out, model=model, client_ip=_client_ip(request),
-        api_key_id=caller.api_key_id,
+        api_key_id=caller.api_key_id, hold=buffered,
     )
     persist_later(upsert_request=summary.review_task_id is not None)
     if initial is not None:
@@ -269,11 +271,17 @@ async def chat_completions(
             replacement if replacement is not None else ctx.llm_output or ""
         )
         return GuardedStreamingResponse(
-            completed_stream(ctx, model, initial, summary, content, blocked=out.blocked),
+            completed_stream(
+                ctx, model, initial, summary, content, blocked=summary.decision is Action.BLOCK,
+            ),
             media_type=_SSE, headers={"X-Request-ID": ctx.request_id}, background=background,
         )
     if out.blocked:
         return _blocked_response(ctx, out, model, background)
+    if summary.decision is Action.BLOCK:
+        refusal = ChatResponse.refusal(ctx, model=model)
+        refusal.x_guard = summary
+        return refusal
     completion = ChatResponse.from_ctx(ctx, model=model)
     completion.x_guard = summary
     if replacement is not None:
@@ -290,6 +298,7 @@ async def _review_reply(
     client_ip: str | None,
     api_key_id: str | None,
     sent: bool = False,
+    hold: bool = False,
 ) -> tuple[GuardSummary, str | None]:
     cfg: ReviewPolicy = ctx.policy.review
     risk = assess(ctx, decision_in, decision_out, cfg)
@@ -299,17 +308,23 @@ async def _review_reply(
     if not cfg.enabled or risk.level == "low":
         return summary, None
 
-    mode = "post" if sent else (cfg.high_mode if risk.level == "high" else cfg.medium_mode)
+    mode = cfg.high_mode if risk.level == "high" else cfg.medium_mode
+    if sent:
+        mode = "post"
+    elif hold:
+        mode = "hold"
     request_row = await audit.request_record(
         ctx, model=model, client_ip=client_ip, api_key_id=api_key_id,
     )
     async with async_session_factory() as session:
-        task = await review_service.create_task(
+        task, reused_rejection = await review_service.create_task(
             session, ctx, request_row, risk, mode, cfg, allow_reuse=not sent,
         )
     summary.review_task_id = str(task.id)
     if task.reused_from is not None:
         summary.reused_review_id = str(task.reused_from)
+        if reused_rejection:
+            summary.decision = Action.BLOCK
         return summary, task.final_reply
     if task.mode == "hold":
         summary.pending_review = True
