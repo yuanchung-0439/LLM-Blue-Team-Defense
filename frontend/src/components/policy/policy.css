@@ -50,3 +50,7 @@ input[role="switch"] { width: 2.4rem; height: 1.25rem; accent-color: var(--decis
 .policy-dialog__actions { display: flex; justify-content: flex-end; gap: .6rem; margin-top: 1rem; }
 .policy-json { display: grid; gap: .5rem; padding: 1rem; }
 .policy-json textarea { width: 100%; padding: .7rem; border: 1px solid var(--bt-border); border-radius: .45rem; background: var(--bt-input); color: var(--bt-text); font-family: ui-monospace, monospace; font-size: .85rem; }
+
+.policy-review-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .75rem 1.2rem; }
+.policy-review-choices { display: flex; flex-wrap: wrap; gap: .35rem .9rem; min-width: 0; margin: 0; border: 1px solid var(--bt-border); border-radius: .4rem; }
+.policy-review-choices label { display: inline-flex; align-items: center; gap: .3rem; overflow-wrap: anywhere; }

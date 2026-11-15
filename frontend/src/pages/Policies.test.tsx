@@ -129,6 +129,29 @@ describe("Policies", () => {
     expect(screen.getByText("stages.prompt.injection.pg_block")).toBeInTheDocument()
   })
 
+  it("驗證人工審查門檻，並將有效的設定儲存為策略版本", async () => {
+    renderPage()
+    const panel = await screen.findByRole("region", { name: "人工審查" })
+    const score = within(panel).getByLabelText("高風險分數門檻")
+    fireEvent.change(score, { target: { value: "1.2" } })
+    expect(within(panel).getByRole("alert")).toHaveTextContent("0 到 1")
+    expect(screen.getByRole("button", { name: /儲存為 v5/ })).toBeDisabled()
+
+    fireEvent.change(score, { target: { value: "0.7" } })
+    fireEvent.change(within(panel).getByLabelText("中風險處置"), { target: { value: "hold" } })
+    fireEvent.click(within(panel).getByRole("checkbox", { name: /input.normalize/ }))
+    expect(within(panel).queryByRole("alert")).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: /儲存為 v5/ }))
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "確認" }))
+    await waitFor(() => expect(apiClient.post).toHaveBeenCalledWith("/api/v1/policies/p1/versions",
+      expect.objectContaining({
+        review: expect.objectContaining({
+          high_score: 0.7, medium_mode: "hold", high_guards: expect.arrayContaining(["input.normalize"]),
+        }),
+      }),
+    ))
+  })
+
   it("非管理員只能檢視", async () => {
     useAuthStore.setState({ user: { id: "a", username: "analyst", role: "analyst", tenant_id: "t" } })
     renderPage()

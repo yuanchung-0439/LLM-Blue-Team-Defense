@@ -14,6 +14,7 @@ import Events from "@/pages/Events"
 import Login from "@/pages/Login"
 import Playground from "@/pages/Playground"
 import Policies from "@/pages/Policies"
+import Review from "@/pages/Review"
 import Settings from "@/pages/Settings"
 import { homeForRole, useAuthStore } from "@/stores/auth"
 
@@ -68,8 +69,8 @@ export default function AppRouter() {
           <Route path="dashboard" element={<Dashboard />} />
           <Route path="events" element={<Events />} />
           <Route path="events/:requestId" element={<EventDetail />} />
+          <Route path="review" element={<Review />} />
         </Route>
-        <Route path="review" element={<Placeholder title="待審佇列" />} />
         <Route path="policies" element={<Policies />} />
         <Route path="dictionaries" element={<Dictionaries />} />
         <Route path="knowledge" element={<Placeholder title="知識庫" />} />

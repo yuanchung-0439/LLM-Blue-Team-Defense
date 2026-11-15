@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from "@tanstack/react-query"
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import { apiClient } from "@/api/client"
 import type {
@@ -15,6 +15,11 @@ import type {
   Page,
   RequestDetail,
   RequestSummary,
+  ReviewDecision,
+  ReviewDetail,
+  ReviewPage,
+  ReviewTask,
+  RiskLevel,
   SecurityEventFilters,
   SecurityEventResponse,
   SummaryResponse,
@@ -203,5 +208,72 @@ export function useLoadDemoSnapshot() {
         response: string
         metadata: Record<string, unknown>
       }>(`/api/v1/demo/snapshots/${encodeURIComponent(stepId)}`)).data,
+  })
+}
+
+export const REVIEW_TASKS_PATH = "/api/v1/review-tasks"
+export const REVIEW_TASKS_KEY = ["review-tasks"] as const
+
+export function useReviewTasks(status: "pending" | "processed", risk?: RiskLevel) {
+  return useInfiniteQuery({
+    queryKey: [...REVIEW_TASKS_KEY, "list", status, risk],
+    initialPageParam: null as string | null,
+    getNextPageParam: (page: ReviewPage) => page.next_cursor,
+    queryFn: async ({ pageParam, signal }) => {
+      let cursor = pageParam
+      let page: ReviewPage
+      do {
+        page = (await apiClient.get<ReviewPage>(REVIEW_TASKS_PATH, {
+          params: { status: status === "pending" ? status : undefined, risk_level: risk, cursor },
+          signal,
+        })).data
+        if (status === "pending") return page
+        // API 一次只接受一種狀態。已處理檢視沿用原游標，略過全是待審的分頁。
+        page = { ...page, items: page.items.filter((task) => task.status !== "pending") }
+        cursor = page.next_cursor
+      } while (cursor && !page.items.length)
+      return page
+    },
+  })
+}
+
+export function useReviewCounts() {
+  return useQuery({
+    queryKey: [...REVIEW_TASKS_KEY, "counts"],
+    queryFn: async ({ signal }) =>
+      (await apiClient.get<ReviewPage>(REVIEW_TASKS_PATH, { params: { status: "pending", limit: 1 }, signal })).data.counts,
+    refetchInterval: 10_000,
+  })
+}
+
+export function useReviewDetail(id: string | undefined) {
+  return useQuery({
+    queryKey: [...REVIEW_TASKS_KEY, "detail", id],
+    queryFn: async ({ signal }) =>
+      (await apiClient.get<ReviewDetail>(`${REVIEW_TASKS_PATH}/${encodeURIComponent(id ?? "")}`, { signal })).data,
+    enabled: Boolean(id),
+    refetchInterval: ({ state: { data } }) => {
+      // 審查任務先提交，Guard 稽核由閘道背景補寫。
+      if (!data || data.guard_results.length || Date.now() - Date.parse(data.created_at) >= 30_000) return false
+      return 1_000
+    },
+  })
+}
+
+export function useReviewDecision() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, decision }: { id: string; decision: ReviewDecision }) =>
+      (await apiClient.post<ReviewTask>(`${REVIEW_TASKS_PATH}/${encodeURIComponent(id)}/decision`, decision)).data,
+    onSuccess: (task) => {
+      client.setQueryData<ReviewDetail>([...REVIEW_TASKS_KEY, "detail", task.id], (detail) =>
+        detail && { ...detail, ...task },
+      )
+    },
+    onSettled: (_task, _error, { id }) => {
+      void client.invalidateQueries({ queryKey: [...REVIEW_TASKS_KEY, "detail", id] })
+      void client.invalidateQueries({ queryKey: [...REVIEW_TASKS_KEY, "list"] })
+      void client.invalidateQueries({ queryKey: [...REVIEW_TASKS_KEY, "counts"] })
+    },
   })
 }

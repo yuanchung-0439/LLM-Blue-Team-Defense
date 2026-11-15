@@ -10,13 +10,16 @@ import {
 } from "@/components/policy/api"
 import { PageHeader } from "@/components/layout/PageHeader"
 import { FieldInput } from "@/components/policy/FieldInput"
+import { ReviewFields } from "@/components/policy/ReviewFields"
 import {
   GUARD_LABELS,
   STAGE_ORDER,
+  defaultReviewPolicy,
   diffConfigs,
   guardConfig,
   guardFields,
   parseJsonWithLine,
+  reviewSchema,
   setGuardValue,
   type DiffItem,
   type GuardSchemaItem,
@@ -68,8 +71,10 @@ export function Policies() {
   const nextVersion = (versions.data?.[0]?.version ?? 0) + 1
   const policyName = policies.data?.find((p) => p.id === policyId)?.name ?? ""
 
+  const invalidReview = draft?.review !== undefined && !reviewSchema.safeParse(draft.review).success
+
   async function confirmSave() {
-    if (!draft) return
+    if (!draft || invalidReview) return
     try {
       const created = await save.mutateAsync(draft)
       setConfirming(false)
@@ -154,6 +159,8 @@ export function Policies() {
               </select>
             </div>
           </section>
+          <ReviewFields value={draft.review ?? defaultReviewPolicy(policyName)} guards={schemas.data}
+                        onChange={(review) => setDraft({ ...draft, review })} />
           {byStage.map(([stage, items]) => (
             <section key={stage} className="card policy-block">
               <h2 className="section-title">{STAGE_LABELS[stage] ?? stage}</h2>
@@ -172,7 +179,7 @@ export function Policies() {
           <button type="button" onClick={() => selected && setDraft(structuredClone(selected.config))}>
             <Undo2 size={16} aria-hidden />捨棄
           </button>
-          <button type="button" className="button-primary" disabled={!canEdit}
+          <button type="button" className="button-primary" disabled={!canEdit || invalidReview}
                   onClick={() => setConfirming(true)}>
             <Save size={16} aria-hidden />儲存為 v{nextVersion} 並啟用
           </button>
@@ -279,6 +286,13 @@ function JsonEditor({ config, disabled, onApply }: {
         const value = parsed.value as Partial<PolicyConfig>
         if (typeof value !== "object" || value === null || typeof value.stages !== "object") {
           return setError("缺少 stages 物件")
+        }
+        if (value.review !== undefined) {
+          const review = reviewSchema.safeParse(value.review)
+          if (!review.success) {
+            return setError("人工審查設定無效，請確認處置模式、欄位型態與 0 到 1 的門檻")
+          }
+          value.review = review.data
         }
         setError("")
         onApply(value as PolicyConfig)

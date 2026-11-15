@@ -6,11 +6,14 @@ import { streamChat } from "@/api/chatStream"
 import { useSystemInfo } from "@/api/hooks"
 import type { GuardSummary } from "@/api/types"
 import Chat from "@/pages/Chat"
+import { useSSE } from "@/hooks/useSSE"
 import { useAuthStore } from "@/stores/auth"
 import { useChatStore } from "@/stores/chat"
 
 vi.mock("@/api/chatStream", () => ({ streamChat: vi.fn() }))
 vi.mock("@/api/hooks", () => ({ useSystemInfo: vi.fn() }))
+
+vi.mock("@/hooks/useSSE", () => ({ useSSE: vi.fn(() => ({ status: "open" })) }))
 
 const summary: GuardSummary = {
   request_id: "req_1",
@@ -33,6 +36,7 @@ function send(text: string) {
 
 beforeEach(() => {
   vi.resetAllMocks()
+  vi.mocked(useSSE).mockReturnValue({ status: "open", error: null, close: vi.fn() })
   vi.mocked(useSystemInfo).mockReturnValue({
     data: { default_model: "ollama/clinic" },
   } as ReturnType<typeof useSystemInfo>)
@@ -198,5 +202,51 @@ describe("受保護聊天", () => {
     expect(calls[1][0].x_guard).toEqual(calls[0][0].x_guard)
     expect(calls[2][0].messages).toEqual([{ role: "user", content: "其他問題" }])
     expect(calls[2][0].x_guard).not.toEqual(calls[0][0].x_guard)
+  })
+})
+
+describe("人工審查", () => {
+  it("事前審泡泡保留任務 id，重新載入後訂閱並以修改後回覆取代內容", async () => {
+    vi.mocked(streamChat).mockImplementation(async (_body, handlers) => {
+      handlers.onGuard(summary)
+      handlers.onDelta("這則訊息需要人工審查")
+      handlers.onDone({ ...summary, decision: "flag", pending_review: true, review_task_id: "task-1" })
+    })
+    const page = renderPage()
+    send("原文 A123456789")
+    expect(await screen.findByText("審查中")).toBeInTheDocument()
+    expect(window.localStorage.getItem(storageKey)).toContain("task-1")
+    expect(window.localStorage.getItem(storageKey)).not.toContain("A123456789")
+    page.unmount()
+    useChatStore.getState().setAccount(null)
+    useChatStore.getState().setAccount("1")
+    renderPage()
+
+    const [url, options] = vi.mocked(useSSE).mock.lastCall!
+    expect(url).toBe("/v1/reviews/task-1/stream")
+    act(() => options?.onMessage?.({
+      event: "review", id: "", data: JSON.stringify({
+        id: "task-1", status: "edited", risk_level: "high", final_reply: "人工修改回覆", decided_at: null,
+      }),
+    }))
+    const reply = screen.getByRole("article", { name: "助理" })
+    expect(reply).toHaveTextContent("人工修改回覆")
+    expect(reply).toHaveTextContent("修改後送出")
+    expect(reply).not.toHaveTextContent("審查中")
+    expect(reply).not.toHaveTextContent("這則訊息需要人工審查")
+  })
+
+  it("以最終摘要更新回覆決策並顯示沿用提示", async () => {
+    vi.mocked(streamChat).mockImplementation(async (_body, handlers) => {
+      handlers.onGuard({ ...summary, decision: "allow" })
+      handlers.onDelta("已確認的回答")
+      handlers.onDone({ ...summary, decision: "flag", pending_review: false, reused_review_id: "original-1" })
+    })
+    renderPage()
+    send("查詢")
+    const reply = screen.getByRole("article", { name: "助理" })
+    expect(await within(reply).findByLabelText("FLAG 決策")).toBeInTheDocument()
+    expect(within(reply).getByText("沿用審查結果")).toBeInTheDocument()
+    expect(useSSE).not.toHaveBeenCalled()
   })
 })

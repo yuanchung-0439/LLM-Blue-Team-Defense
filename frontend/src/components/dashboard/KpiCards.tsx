@@ -1,11 +1,13 @@
-import { Activity, Clock3, DollarSign, ShieldAlert } from "lucide-react"
+import { Activity, ClipboardList, Clock3, DollarSign, ShieldAlert } from "lucide-react"
 
-import type { SummaryResponse } from "@/api/types"
+import { Link } from "react-router-dom"
+
+import type { ReviewCounts, SummaryResponse } from "@/api/types"
 
 const count = new Intl.NumberFormat("zh-TW")
 const currency = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" })
 
-export function KpiCards({ summary }: { summary?: SummaryResponse }) {
+export function KpiCards({ summary, reviewCounts }: { summary?: SummaryResponse; reviewCounts?: ReviewCounts }) {
   const total = summary?.total_requests
   const rate = summary?.block_rate
   const latency = summary?.average_latency_ms
@@ -18,13 +20,20 @@ export function KpiCards({ summary }: { summary?: SummaryResponse }) {
   ]
 
   return (
-    <dl className="dashboard-kpis" aria-label="請求概況">
+    <div className="dashboard-kpis" aria-label="請求概況">
       {cards.map(({ label, icon: Icon, value }) => (
-        <div className="card dashboard-panel dashboard-kpi" key={label}>
+        <dl className="card dashboard-panel dashboard-kpi" key={label}>
           <dt><span className="dashboard-kpi__icon" aria-hidden="true"><Icon size={19} /></span>{label}</dt>
           <dd>{value}</dd>
-        </div>
+        </dl>
       ))}
-    </dl>
+      <Link to="/review" className="card dashboard-panel dashboard-kpi dashboard-kpi--review">
+        <dl>
+          <dt><span className="dashboard-kpi__icon" aria-hidden="true"><ClipboardList size={19} /></span>待審</dt>
+          <dd>{reviewCounts ? count.format(reviewCounts.pending) : "—"}</dd>
+        </dl>
+        <small>高風險 {reviewCounts ? count.format(reviewCounts.pending_high) : "—"}</small>
+      </Link>
+    </div>
   )
 }
