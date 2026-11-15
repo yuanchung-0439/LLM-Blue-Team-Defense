@@ -135,11 +135,9 @@
 <path d="M536,640 V688" fill="none" stroke="#a78bfa" stroke-width="1.7" stroke-dasharray="5 4" marker-end="url(#arrp)"/>
 <path d="M717,640 V688" fill="none" stroke="#a78bfa" stroke-width="1.7" stroke-dasharray="5 4" marker-end="url(#arrp)"/>
 <path d="M898,640 V688" fill="none" stroke="#a78bfa" stroke-width="1.7" stroke-dasharray="5 4" marker-end="url(#arrp)"/>
-<rect x="30" y="836" width="470" height="150" rx="12" fill="url(#card)" stroke="#6b5418" stroke-width="1.4" stroke-dasharray="6 5"/>
+<rect x="30" y="836" width="470" height="150" rx="12" fill="url(#card)" stroke="#7a5c14" stroke-width="1.4" filter="url(#glow)"/>
 <rect x="44" y="849" width="3" height="16" rx="1.5" fill="#fbbf24"/>
 <text x="54" y="862" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="15" font-weight="700" fill="#fbbf24" text-anchor="start">人工審查 HITL</text>
-<rect x="432" y="847" width="56" height="20" rx="10" fill="#0b2a3f" stroke="#2b6f93" stroke-width="1"/>
-<text x="460.0" y="861" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="11" font-weight="600" fill="#9cc3dc" text-anchor="middle">規劃中</text>
 <text x="46" y="888" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#9cc3dc" text-anchor="start">依風險等級自動處置：個資自動遮罩，FLAG 建立審查任務</text>
 <text x="46" y="908" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#9cc3dc" text-anchor="start">管理員放行、修改或拒答，結果即時生效</text>
 <text x="46" y="928" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#9cc3dc" text-anchor="start">同類問題沿用審查結果，降低重複審查</text>
