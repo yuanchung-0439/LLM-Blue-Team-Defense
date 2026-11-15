@@ -54,6 +54,7 @@ class ReviewTask(Base):
     )
     tenant_id: Mapped[UUID] = mapped_column(ForeignKey("tenants.id"))
     user_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
+    policy_version_id: Mapped[UUID | None] = mapped_column(ForeignKey("policy_versions.id"))
     risk_level: Mapped[str] = mapped_column(Text)
     mode: Mapped[str] = mapped_column(Text)
     status: Mapped[str] = mapped_column(Text, server_default=text("'pending'"))

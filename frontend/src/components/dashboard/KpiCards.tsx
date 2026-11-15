@@ -29,10 +29,10 @@ export function KpiCards({ summary, reviewCounts }: { summary?: SummaryResponse;
       ))}
       <Link to="/review" className="card dashboard-panel dashboard-kpi dashboard-kpi--review">
         <dl>
-          <dt><span className="dashboard-kpi__icon" aria-hidden="true"><ClipboardList size={19} /></span>待審</dt>
+          <dt><span className="dashboard-kpi__icon" aria-hidden="true"><ClipboardList size={19} /></span>目前待審</dt>
           <dd>{reviewCounts ? count.format(reviewCounts.pending) : "—"}</dd>
         </dl>
-        <small>高風險 {reviewCounts ? count.format(reviewCounts.pending_high) : "—"}</small>
+        <small>高風險 {reviewCounts ? count.format(reviewCounts.pending_high) : "—"}<br />不受時間範圍影響</small>
       </Link>
     </div>
   )

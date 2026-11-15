@@ -7,13 +7,22 @@ import pytest
 
 from app.guards.base import Action, Stage
 from app.guards.dlp.context_boost import boost_score, has_context
-from app.guards.dlp.pii import PIIGuard, _Hit, _replacement, _select, mask_text
+from app.guards.dlp.pii import PIIGuard, _Hit, _replacement, _select, is_person_span, mask_text
 from app.pipeline.context import GuardContext
 
 
 def make_ctx(text: str) -> GuardContext:
     return GuardContext(request_id="req_pii", tenant_id="t", user_id="u",
                         messages=[{"role": "user", "content": text}], original_text=text)
+
+
+@pytest.mark.parametrize(("name", "expected"), [
+    ("黃・小明", True), ("黃·小明", True), ("黃 小明", True),
+    ("judge_uncertain", False), ("Hello", False), ("黃", False), ("黃 X", False),
+])
+def test_person_span_counts_han_characters(name: str, expected: bool) -> None:
+    text = f"姓名：{name}。"
+    assert is_person_span(text, 3, 3 + len(name)) is expected
 
 
 @pytest.fixture(scope="module")

@@ -401,14 +401,37 @@ def review_setup(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> Any:
     from uuid import UUID, uuid4
 
     from app.core.deps import get_current_user
+    from app.core.security import create_access_token
 
     assert CALLER is not None
     admin = SimpleNamespace(
         role="analyst", id=UUID(CALLER.user_id), tenant_id=UUID(CALLER.tenant_id),
     )
     monkeypatch.setitem(app.dependency_overrides, get_current_user, lambda: admin)
+    client.headers["Authorization"] = "Bearer " + create_access_token(
+        subject=CALLER.user_id, role="user", tenant_id=CALLER.tenant_id,
+    )
     use_llm(monkeypatch, FakeLLM("請攜帶證件，手機 0912345678。"))
     return f"審查測試 {uuid4()}"
+
+
+@pytest.fixture
+def review_versions(monkeypatch: pytest.MonkeyPatch):
+    assert CALLER is not None
+    ids = _query(
+        "select v.id from policy_versions v join policies p on p.id = v.policy_id "
+        "where p.tenant_id = :tenant order by v.id limit 2", tenant=CALLER.tenant_id,
+    )
+    assert len(ids) == 2
+    engine = app.state.policy_engine
+    get_active = engine.get_active
+    versions = SimpleNamespace(current=ids[0].id, other=ids[1].id)
+
+    async def active(tenant_id):
+        return (await get_active(tenant_id)).model_copy(update={"id": versions.current})
+
+    monkeypatch.setattr(engine, "get_active", active)
+    return versions
 
 
 @pytest.mark.parametrize(("guard", "pending"), [("prompt.injection", True), ("prompt.fake", False)])
@@ -444,7 +467,9 @@ def test_review_keeps_guard_reason_codes_readable(client, review_setup):
 
 
 @pytest.mark.parametrize("action", ["approve", "edit", "reject"])
-def test_review_decision_reuse_and_user_stream(client, review_setup, monkeypatch, action):
+def test_review_decision_reuse_and_user_stream(
+    client, review_setup, review_versions, monkeypatch, action,
+):
     app.state.guards = {
         Stage.PROMPT: [make_guard("prompt.injection", Stage.PROMPT, Action.FLAG)]
     }
@@ -470,6 +495,19 @@ def test_review_decision_reuse_and_user_stream(client, review_setup, monkeypatch
     assert reused["x_guard"]["reused_review_id"] == key
     assert reused["x_guard"]["pending_review"] is False
     assert reused["choices"][0]["message"]["content"] == expected[action]
+    if action == "reject":
+        assert reused["choices"][0]["finish_reason"] == "content_filter"
+        assert reused["x_guard"]["decision"] == "block"
+
+        chunks = [
+            json.loads(line.removeprefix("data: ")) for line in
+            post(client, review_setup, stream=True).text.splitlines()
+            if line.startswith("data: {")
+        ]
+        assert chunks[1]["choices"][0]["finish_reason"] == "content_filter"
+        assert chunks[1]["choices"][0]["delta"]["refusal"] == expected[action]
+        assert chunks[-1]["x_guard"]["decision"] == "block"
+        assert chunks[-1]["x_guard"]["reused_review_id"] == key
 
     own = f"/v1/reviews/{key}"
     assert client.get(own).json()["final_reply"] == expected[action]
@@ -486,7 +524,11 @@ def test_review_decision_reuse_and_user_stream(client, review_setup, monkeypatch
     assert client.get(f"{own}/stream").status_code == 404
 
 
-def test_review_similarity_reuse(client, review_setup, monkeypatch):
+@pytest.mark.parametrize("action", ["approve", "edit", "reject"])
+@pytest.mark.parametrize("match_scope", ["question", "similarity", "policy"])
+def test_review_reuse_respects_owner_and_policy(
+    client, review_setup, review_versions, monkeypatch, action, match_scope,
+):
     import random
 
     from app.review import service
@@ -497,16 +539,220 @@ def test_review_similarity_reuse(client, review_setup, monkeypatch):
     async def embed(question: str) -> list[float]:
         return vector
 
-    monkeypatch.setattr(service, "embed_question", embed)
+    if match_scope == "similarity":
+        monkeypatch.setattr(service, "embed_question", embed)
     app.state.guards = {
         Stage.PROMPT: [make_guard("prompt.injection", Stage.PROMPT, Action.FLAG)]
     }
     key = post(client, review_setup).json()["x_guard"]["review_task_id"]
     assert client.post(
+        f"/api/v1/review-tasks/{key}/decision", json={"action": action, "reply": "核准內容"},
+    ).is_success
+    question = f"{review_setup} 改寫" if match_scope == "similarity" else review_setup
+    result = post(client, question).json()
+    assert result["x_guard"]["reused_review_id"] == key
+
+    if match_scope == "policy":
+        review_versions.current = review_versions.other
+        assert post(client, question).json()["x_guard"]["reused_review_id"] is None
+        return
+
+    assert CALLER is not None
+    other_id = _query(
+        "select id from users where tenant_id = :tenant and id != :owner limit 1",
+        tenant=CALLER.tenant_id, owner=CALLER.user_id,
+    )[0].id
+    other = AuthenticatedCaller(user_id=str(other_id), tenant_id=CALLER.tenant_id)
+    monkeypatch.setitem(app.dependency_overrides, get_caller, lambda: other)
+    result = post(client, question).json()
+    assert result["x_guard"]["reused_review_id"] == (key if action == "reject" else None)
+    if action != "reject":
+        assert result["x_guard"]["pending_review"] is True
+
+
+def test_review_reuse_requires_known_policy(client, review_setup):
+    app.state.guards = {
+        Stage.PROMPT: [make_guard("prompt.injection", Stage.PROMPT, Action.FLAG)],
+    }
+    key = post(client, review_setup).json()["x_guard"]["review_task_id"]
+    assert client.post(
+        f"/api/v1/review-tasks/{key}/decision", json={"action": "reject"},
+    ).is_success
+    assert post(client, review_setup).json()["x_guard"]["reused_review_id"] is None
+
+
+def test_review_strict_stream_holds_medium_input(client, review_setup, monkeypatch):
+    from app.policy.defaults import get_default
+
+    engine = app.state.policy_engine
+    get_active = engine.get_active
+
+    async def strict(tenant_id):
+        return (await get_active(tenant_id)).model_copy(
+            update={"review": get_default("strict").review},
+        )
+
+    monkeypatch.setattr(engine, "get_active", strict)
+    app.state.guards = {Stage.PROMPT: [make_guard("prompt.fake", Stage.PROMPT, Action.FLAG)]}
+    llm = FakeLLM("暫扣的模型草稿。")
+
+    async def chat(*args, **kwargs):
+        draft = await llm(*args, **kwargs)
+        if not kwargs.get("stream"):
+            return draft
+
+        async def chunks():
+            yield SimpleNamespace(choices=[SimpleNamespace(delta=draft.choices[0].message)])
+
+        return chunks()
+
+    monkeypatch.setattr(llm_client, "chat", chat)
+    response = post(client, review_setup, stream=True)
+    assert not llm.kwargs[0].get("stream", False)
+    assert "暫扣的模型草稿" not in response.text
+    assert "這則訊息需要人工審查" in response.text
+    payloads = [line[6:] for line in response.text.splitlines() if line.startswith("data: {")]
+    final = json.loads(payloads[-1])["x_guard"]
+    assert final["pending_review"] is True and final["risk_level"] == "medium"
+    assert client.get(f"/api/v1/review-tasks/{final['review_task_id']}").json()["mode"] == "hold"
+
+
+def test_review_masks_judge_evidence_in_storage_and_detail(client, review_setup, monkeypatch):
+    from presidio_analyzer import RecognizerResult
+
+    from app.services import redaction
+
+    analyze = redaction._analyze
+
+    def with_person(text):
+        results, context = analyze(text)
+        if (start := text.find("黃小明")) != -1:
+            results.append(RecognizerResult("PERSON", start, start + 3, 0.99))
+        return results, context
+
+    monkeypatch.setattr(redaction, "_analyze", with_person)
+    reason = "請聯絡黃小明，手機 0912345678。"
+    safe = "請聯絡黃0明，手機 <TW_MOBILE>。"
+    app.state.guards = {Stage.PROMPT: [make_guard(
+        "prompt.judge", Stage.PROMPT, Action.FLAG, reasons=[reason, "judge_uncertain"],
+        findings=[{"reason": reason, "details": {"values": [reason, 1, None]}}],
+    )]}
+    summary = post(client, review_setup).json()["x_guard"]
+    reasons = [safe, "judge_uncertain"]
+    findings = [{"reason": safe, "details": {"values": [safe, 1, None]}}]
+    row = _query("select reasons, findings from guard_results where request_id = :id",
+                 id=summary["request_id"])[0]
+    assert row.reasons == reasons
+    assert row.findings == findings
+    detail = client.get(f"/api/v1/review-tasks/{summary['review_task_id']}").json()
+    assert detail["guard_results"][0]["reasons"] == reasons
+    assert detail["guard_results"][0]["findings"] == findings
+
+
+@pytest.fixture
+def review_api_key(client, monkeypatch):
+    from uuid import uuid4
+
+    from app.core.security import hash_api_key
+
+    async def create_key(token):
+        async with async_session_factory() as session:
+            assert CALLER is not None
+            await session.execute(text(
+                "insert into api_keys (tenant_id, key_prefix, key_hash) "
+                "values (:tenant, :prefix, :hash)",
+            ), {"tenant": CALLER.tenant_id, "prefix": token[:12], "hash": hash_api_key(token)})
+            await session.commit()
+
+    monkeypatch.delitem(app.dependency_overrides, get_caller)
+
+    def use_key(token=None):
+        if token is None:
+            token = f"sk-bt-{uuid4().hex}"
+            asyncio.run(create_key(token))
+        client.headers["Authorization"] = f"Bearer {token}"
+        return token
+
+    return use_key
+
+
+def test_review_reuse_with_unowned_api_keys(client, review_setup, review_versions, review_api_key):
+    app.state.guards = {Stage.PROMPT: [make_guard("prompt.injection", Stage.PROMPT, Action.FLAG)]}
+    owner = review_api_key()
+    key = post(client, review_setup).json()["x_guard"]["review_task_id"]
+    assert client.post(
         f"/api/v1/review-tasks/{key}/decision", json={"action": "approve"},
     ).is_success
-    result = post(client, f"{review_setup} 改寫").json()
-    assert result["x_guard"]["reused_review_id"] == key
+    review_api_key()
+    assert post(client, review_setup).json()["x_guard"]["reused_review_id"] is None
+    review_api_key(owner)
+    assert post(client, review_setup).json()["x_guard"]["reused_review_id"] == key
+
+
+@pytest.mark.parametrize("revoked", [False, True])
+def test_review_stream_rechecks_api_key_before_push(
+    client, review_setup, review_api_key, monkeypatch, revoked,
+):
+    from redis.asyncio.client import PubSub
+
+    from app.core.security import hash_api_key
+
+    token = review_api_key()
+    app.state.guards = {Stage.PROMPT: [make_guard("prompt.injection", Stage.PROMPT, Action.FLAG)]}
+    key = post(client, review_setup).json()["x_guard"]["review_task_id"]
+
+    async def complete_during_stream(*args, **kwargs):
+        async with async_session_factory() as session:
+            if revoked:
+                await session.execute(text(
+                    "update api_keys set revoked_at = now() where key_hash = :hash",
+                ), {"hash": hash_api_key(token)})
+            await session.execute(text(
+                "update review_tasks set status = 'approved', final_reply = '審查完成回覆' "
+                "where id = :id",
+            ), {"id": key})
+            await session.commit()
+
+    monkeypatch.setattr(PubSub, "get_message", complete_during_stream)
+    response = client.get(f"/v1/reviews/{key}/stream")
+    assert response.status_code == 200
+    assert ("event: review" in response.text) is not revoked
+    assert ("審查完成回覆" in response.text) is not revoked
+
+
+@pytest.mark.parametrize("admin", [False, True])
+def test_review_stream_expires_before_late_event(client, review_setup, monkeypatch, admin):
+    from redis.asyncio.client import PubSub
+
+    from app.review import service
+
+    monkeypatch.setattr(service, "REVIEW_STREAM_TIMEOUT", 0.05, raising=False)
+    if admin:
+        async def listen(*args, **kwargs):
+            await asyncio.sleep(0.2)
+            yield {"type": "message", "data": '{"event": "review_created", "data": {}}'}
+
+        monkeypatch.setattr(PubSub, "listen", listen)
+        path = "/api/v1/review-tasks/stream"
+    else:
+        app.state.guards = {
+            Stage.PROMPT: [make_guard("prompt.injection", Stage.PROMPT, Action.FLAG)],
+        }
+        key = post(client, review_setup).json()["x_guard"]["review_task_id"]
+
+        async def complete_late(*args, **kwargs):
+            await asyncio.sleep(0.2)
+            async with async_session_factory() as session:
+                await session.execute(text(
+                    "update review_tasks set status = 'rejected' where id = :id",
+                ), {"id": key})
+                await session.commit()
+
+        monkeypatch.setattr(PubSub, "get_message", complete_late)
+        path = f"/v1/reviews/{key}/stream"
+    response = client.get(path)
+    assert response.status_code == 200
+    assert "event: review" not in response.text
 
 
 @pytest.mark.parametrize("early", [True, False])
