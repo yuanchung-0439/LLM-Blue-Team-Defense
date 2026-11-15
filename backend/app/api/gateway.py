@@ -13,34 +13,45 @@
 
 from __future__ import annotations
 
-import asyncio
 import ipaddress
 import time
-from collections.abc import Coroutine
+from collections.abc import AsyncGenerator
+from contextlib import aclosing
 from dataclasses import dataclass
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
+from anyio import CancelScope
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import aliased
+from starlette.types import Receive, Scope, Send
 
 from app.core.config import settings
 from app.core.deps import AuthenticatedCaller, Session, get_caller
 from app.db.models import PolicyVersion, Tenant
+from app.db.session import async_session_factory
 from app.guards.base import Action, BaseGuard, GuardResult, Stage
 from app.guards.prompt.template import strip_delimiter_echo
 from app.guards.runtime.risk import RiskTracker
 from app.pipeline.context import GuardContext, build_context
 from app.pipeline.decision import Decision, aggregate
 from app.pipeline.executor import Pipeline
-from app.pipeline.stream_guard import guarded_stream, refusal_stream
+from app.pipeline.stream_guard import completed_stream, guarded_stream
 from app.policy.defaults import get_default
 from app.policy.engine import PolicyEngine
-from app.policy.models import PolicySnapshot
-from app.schemas.openai import ChatRequest, ChatResponse
+from app.policy.models import PolicySnapshot, ReviewPolicy
+from app.review import service as review_service
+from app.review.risk import assess
+from app.schemas.openai import (
+    REFUSAL,
+    ChatRequest,
+    ChatResponse,
+    GuardSummary,
+    summarize_guard_context,
+)
 from app.services import audit, llm_client
 
 __all__ = ["router"]
@@ -48,6 +59,7 @@ __all__ = ["router"]
 router = APIRouter(prefix="/v1", tags=["gateway"])
 Caller = Annotated[AuthenticatedCaller, Depends(get_caller)]
 RATE_LIMIT_GUARD = "input.rate_limit"
+_REVIEW_PENDING = "這則訊息需要人工審查，審查完成後會在這裡顯示回覆。"
 _PASSTHROUGH = ("temperature", "max_tokens", "tools", "tool_choice")
 
 
@@ -185,13 +197,14 @@ async def chat_completions(
     guards: dict[Stage, list[BaseGuard]] = getattr(request.app.state, "guards", {})
     pipe = Pipeline(guards, ctx.policy)
 
-    def persist_later() -> None:
+    def persist_later(*, upsert_request: bool = False) -> None:
         background.add_task(
             audit.persist,
             ctx,
             model=model,
             api_key_id=caller.api_key_id,
             client_ip=_client_ip(request),
+            upsert_request=upsert_request,
         )
         if (tracker := _risk_tracker(request)) is not None:
             background.add_task(tracker.record, ctx)
@@ -201,15 +214,27 @@ async def chat_completions(
         _record_total(ctx, t0)
         persist_later()
         if body.stream and decision.guard != RATE_LIMIT_GUARD:
-            return StreamingResponse(refusal_stream(ctx, model), media_type=_SSE,
-                                     headers={"X-Request-ID": ctx.request_id},
-                                     background=background)
+            blocked_summary = summarize_guard_context(ctx, forced_decision=Action.BLOCK)
+            final = blocked_summary.model_copy(
+                update={"risk_level": "low", "pending_review": False},
+            )
+            return GuardedStreamingResponse(
+                completed_stream(ctx, model, blocked_summary, final, REFUSAL, blocked=True),
+                media_type=_SSE, headers={"X-Request-ID": ctx.request_id}, background=background,
+            )
         return _blocked_response(ctx, decision, model, background)
 
+    cfg = ctx.policy.review
+    buffered = False
+    if body.stream and cfg.enabled:
+        input_risk = assess(ctx, decision, Decision(), cfg).level
+        buffered = ((input_risk == "medium" and cfg.medium_mode == "hold")
+                    or (input_risk == "high" and cfg.high_mode == "hold"))
+    initial = summarize_guard_context(ctx) if buffered else None
     t_llm = time.perf_counter()
     try:
         kwargs = _llm_kwargs(body)
-        if body.stream:
+        if body.stream and not buffered:
             kwargs.update(stream=True, stream_options={"include_usage": True})
         resp = await llm_client.chat(model, ctx.final_messages(), **kwargs)
     except Exception as e:
@@ -225,56 +250,155 @@ async def chat_completions(
             headers={"X-Request-ID": ctx.request_id},
             background=background,
         )
-    if body.stream:
-        return StreamingResponse(
-            _stream_body(ctx, resp, request, guards, model, t0, t_llm,
-                         caller.api_key_id),
-            media_type=_SSE, headers={"X-Request-ID": ctx.request_id})
+    if body.stream and not buffered:
+        persist_later(upsert_request=True)
+        return GuardedStreamingResponse(
+            _stream_body(ctx, resp, request, guards, model, t0, t_llm, caller.api_key_id, decision),
+            media_type=_SSE, headers={"X-Request-ID": ctx.request_id}, background=background,
+        )
     ctx.llm_output = strip_delimiter_echo(_content(resp))
     ctx.usage = {**_usage(resp), "latency_ms": round((time.perf_counter() - t_llm) * 1000)}
 
     out = await pipe.run_output(ctx)
     _record_total(ctx, t0)
-    persist_later()
+    summary, replacement = await _review_reply(
+        ctx, decision, out, model=model, client_ip=_client_ip(request),
+        api_key_id=caller.api_key_id, hold=buffered,
+    )
+    persist_later(upsert_request=summary.review_task_id is not None)
+    if initial is not None:
+        content = REFUSAL if out.blocked else (
+            replacement if replacement is not None else ctx.llm_output or ""
+        )
+        return GuardedStreamingResponse(
+            completed_stream(
+                ctx, model, initial, summary, content, blocked=summary.decision is Action.BLOCK,
+            ),
+            media_type=_SSE, headers={"X-Request-ID": ctx.request_id}, background=background,
+        )
     if out.blocked:
         return _blocked_response(ctx, out, model, background)
-    return ChatResponse.from_ctx(ctx, model=model)
+    if summary.decision is Action.BLOCK:
+        refusal = ChatResponse.refusal(ctx, model=model)
+        refusal.x_guard = summary
+        return refusal
+    completion = ChatResponse.from_ctx(ctx, model=model)
+    completion.x_guard = summary
+    if replacement is not None:
+        completion.choices[0].message.content = replacement
+    return completion
+
+
+async def _review_reply(
+    ctx: GuardContext,
+    decision_in: Decision,
+    decision_out: Decision,
+    *,
+    model: str,
+    client_ip: str | None,
+    api_key_id: str | None,
+    sent: bool = False,
+    hold: bool = False,
+) -> tuple[GuardSummary, str | None]:
+    cfg: ReviewPolicy = ctx.policy.review
+    risk = assess(ctx, decision_in, decision_out, cfg)
+    summary = summarize_guard_context(ctx)
+    summary.risk_level = risk.level
+    summary.pending_review = False
+    if not cfg.enabled or risk.level == "low":
+        return summary, None
+
+    mode = cfg.high_mode if risk.level == "high" else cfg.medium_mode
+    if sent:
+        mode = "post"
+    elif hold:
+        mode = "hold"
+    request_row = await audit.request_record(
+        ctx, model=model, client_ip=client_ip, api_key_id=api_key_id,
+    )
+    async with async_session_factory() as session:
+        task, reused_rejection = await review_service.create_task(
+            session, ctx, request_row, risk, mode, cfg, allow_reuse=not sent,
+        )
+    summary.review_task_id = str(task.id)
+    if task.reused_from is not None:
+        summary.reused_review_id = str(task.reused_from)
+        if reused_rejection:
+            summary.decision = Action.BLOCK
+        return summary, task.final_reply
+    if task.mode == "hold":
+        summary.pending_review = True
+        return summary, _REVIEW_PENDING
+    return summary, None
 
 
 _SSE = "text/event-stream"
-_PENDING_AUDITS: set[asyncio.Task[Any]] = set()
+
+
+class GuardedStreamingResponse(StreamingResponse):
+    """寫入 SSE 失敗時也立即關閉迭代器，以完成稽核。"""
+
+    def __init__(
+        self, stream: AsyncGenerator[str, None], *, media_type: str,
+        headers: dict[str, str] | None = None, background: BackgroundTasks | None = None,
+    ) -> None:
+        super().__init__(stream, media_type=media_type, headers=headers, background=background)
+        self._stream = stream
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        background, self.background = self.background, None
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            if background is not None:
+                with CancelScope(shield=True):
+                    await background()
+
+    async def stream_response(self, send: Send) -> None:
+        try:
+            await super().stream_response(send)
+        finally:
+            with CancelScope(shield=True):
+                await self._stream.aclose()
 
 
 async def _stream_body(
     ctx: GuardContext, llm_stream: Any, request: Request,
     guards: dict[Stage, list[BaseGuard]], model: str, t0: float, t_llm: float,
-    api_key_id: str | None,
-) -> Any:
+    api_key_id: str | None, decision_in: Decision,
+) -> AsyncGenerator[str, None]:
     """串流回應本體；結束、中止或客戶端斷線時都寫入稽核。"""
-    try:
-        async for line in guarded_stream(ctx, llm_stream, guards=guards, policy=ctx.policy,
-                                         model=model, is_disconnected=request.is_disconnected):
-            yield line
-    finally:
-        ctx.usage = {**(ctx.usage or {}),
-                     "latency_ms": round((time.perf_counter() - t_llm) * 1000)}
+    client_ip = _client_ip(request)
+
+    async def finalize(out: Decision, sent: bool) -> tuple[GuardSummary, str | None]:
+        assert ctx.usage is not None
+        ctx.usage["latency_ms"] = round((time.perf_counter() - t_llm) * 1000)
         _record_total(ctx, t0)
-        # 斷線時 generator 會被取消，另開 task 才不會連稽核一起被取消
-        jobs: list[Coroutine[Any, Any, Any]] = [
-            audit.persist(ctx, model=model, api_key_id=api_key_id, client_ip=_client_ip(request))
-        ]
-        if (tracker := _risk_tracker(request)) is not None:
-            jobs.append(tracker.record(ctx))
-        for job in jobs:
-            task = asyncio.create_task(job)
-            _PENDING_AUDITS.add(task)
-            task.add_done_callback(_PENDING_AUDITS.discard)
+        summary, content = await _review_reply(
+            ctx, decision_in, out,
+            model=model, client_ip=client_ip, api_key_id=api_key_id, sent=sent,
+        )
+        return summary, content
+
+    try:
+        async with aclosing(guarded_stream(
+            ctx, llm_stream, guards=guards, policy=ctx.policy,
+            model=model, is_disconnected=request.is_disconnected, finalize=finalize,
+        )) as stream:
+            async for line in stream:
+                yield line
+    finally:
+        ctx.usage = ctx.usage or {}
+        ctx.usage.setdefault("latency_ms", round((time.perf_counter() - t_llm) * 1000))
+        _record_total(ctx, t0)
 
 
 def _blocked_response(
     ctx: GuardContext, decision: Decision, model: str, background: BackgroundTasks
 ) -> ChatResponse | JSONResponse:
     refusal = ChatResponse.refusal(ctx, model=model)
+    refusal.x_guard.risk_level = "low"
+    refusal.x_guard.pending_review = False
     if decision.guard != RATE_LIMIT_GUARD:
         return refusal
     retry_after = _retry_after(ctx)

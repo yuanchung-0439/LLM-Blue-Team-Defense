@@ -41,7 +41,7 @@
 }
 
 .dashboard-kpis {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
   margin: 0;
 }
 
@@ -60,8 +60,13 @@
 }
 
 .dashboard-kpi {
+  margin: 0;
   background: var(--bt-edge) top center / 100% 2px no-repeat, var(--bt-surface);
 }
+
+.dashboard-kpi--review { color: inherit; text-decoration: none; }
+.dashboard-kpi--review dl { margin: 0; }
+.dashboard-kpi--review small { color: var(--decision-flag); }
 
 .dashboard-kpi dt {
   display: flex;

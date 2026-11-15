@@ -13,6 +13,7 @@ import hashlib
 import logging
 import re
 import threading
+import unicodedata
 from dataclasses import dataclass
 from typing import Any, Literal
 
@@ -236,6 +237,16 @@ MIN_PERSON_CHARS = 2
 """只有姓氏（例如「黃先生」的「黃」）無法識別個人，不當作人名。"""
 
 
+def is_person_span(text: str, start: int, end: int) -> bool:
+    """命中範圍須含至少兩個漢字，允許夾有間隔號或空白。"""
+    return sum(
+        char == "〇" or unicodedata.name(char, "").startswith(
+            ("CJK UNIFIED IDEOGRAPH-", "CJK COMPATIBILITY IDEOGRAPH-"),
+        )
+        for char in text[start:end]
+    ) >= MIN_PERSON_CHARS
+
+
 def mask_person_name(value: str) -> str:
     """以 0 遮住人名，三字以上保留首末字，兩字只保留首字；單字（只有姓）原樣保留。"""
     if len(value) >= 3:
@@ -352,7 +363,7 @@ class PIIGuard(BaseGuard):
                                 window=conf.context_window)
             threshold = conf.threshold
             if r.entity_type == "PERSON":
-                if r.end - r.start < MIN_PERSON_CHARS:
+                if not is_person_span(text, r.start, r.end):
                     continue
                 threshold = max(threshold, conf.person_min_score)
             if score >= threshold:

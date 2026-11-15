@@ -47,10 +47,11 @@ async def test_reset_only_deletes_event_data_and_updates_users() -> None:
         for statement in session.statements
         if statement.__class__.__name__ == "Update"
     }
-    assert deleted == {"reviews", "security_events", "guard_results", "requests"}
+    assert deleted == {"reviews", "review_tasks", "security_events", "guard_results", "requests"}
     assert updated == {"users"}
     assert counts == {
         "reviews": 2,
+        "review_tasks": 2,
         "security_events": 2,
         "guard_results": 2,
         "requests": 2,

@@ -6,6 +6,7 @@ import {
   useDashboardSummary,
   useDashboardTimeseries,
   useDashboardTopUsers,
+  useReviewCounts,
 } from "@/api/hooks"
 import { PageHeader } from "@/components/layout/PageHeader"
 import { BlockRateChart } from "@/components/dashboard/BlockRateChart"
@@ -29,7 +30,8 @@ export default function Dashboard() {
   const guards = useDashboardByGuard(range)
   const categories = useDashboardByCategory(range)
   const users = useDashboardTopUsers(range, 10)
-  const queries = [summary, timeseries, guards, categories, users]
+  const reviews = useReviewCounts()
+  const queries = [summary, timeseries, guards, categories, users, reviews]
   const interrupted = queries.some((query) => query.isError || query.isPaused)
   const pending = queries.some((query) => query.isPending)
 
@@ -46,7 +48,7 @@ export default function Dashboard() {
       } />
       {interrupted ? <p className="dashboard-status" role="status">統計資料：連線中斷，重試中</p> : null}
       {pending && !interrupted ? <p className="dashboard-muted" role="status">正在載入統計資料…</p> : null}
-      <KpiCards summary={summary.data} />
+      <KpiCards summary={summary.data} reviewCounts={reviews.data} />
       <div className="dashboard-layout">
         <div className="dashboard-metrics">
           <BlockRateChart points={timeseries.data} interval={interval} />

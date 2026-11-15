@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.guards.base import Action, Stage
+from app.review.types import RiskLevel
 
 if TYPE_CHECKING:
     from app.pipeline.context import GuardContext
@@ -22,6 +23,8 @@ __all__ = [
     "RedactionSpan",
     "summarize_guard_context",
 ]
+
+REFUSAL = "抱歉，我無法協助處理這項請求。"
 
 ChatRole = Literal["system", "user", "assistant", "tool"]
 FinishReason = Literal["stop", "length", "tool_calls", "content_filter", "function_call"]
@@ -105,6 +108,10 @@ class GuardSummary(BaseModel):
     latency_ms: GuardLatency = Field(default_factory=GuardLatency)
     redacted_input: str | None = None
     redactions: list[RedactionSpan] | None = None
+    risk_level: RiskLevel | None = None
+    pending_review: bool | None = None
+    review_task_id: str | None = None
+    reused_review_id: str | None = None
 
 
 class ChatResponse(OpenAIModel):
@@ -145,7 +152,7 @@ class ChatResponse(OpenAIModel):
         ctx: GuardContext,
         *,
         model: str = "guard-refusal",
-        message: str = "抱歉，我無法協助處理這項請求。",
+        message: str = REFUSAL,
     ) -> ChatResponse:
         """建立 HTTP 200、但以 `content_filter` 表示阻擋的安全拒答。"""
         return cls(

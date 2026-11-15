@@ -136,6 +136,55 @@ export interface RedactionSpan {
   end: number
 }
 
+export type RiskLevel = "low" | "medium" | "high"
+export type ReviewStatus = "pending" | "approved" | "edited" | "rejected" | "reused"
+export type ReviewMode = "post" | "hold"
+
+export interface UserReview {
+  id: string
+  status: ReviewStatus
+  risk_level: RiskLevel
+  final_reply: string | null
+  decided_at: string | null
+}
+
+export interface ReviewTask extends UserReview {
+  request_id: string
+  tenant_id: string
+  user_id: string | null
+  username: string | null
+  mode: ReviewMode
+  reasons: string[]
+  triggered: { guard: string; action: string }[]
+  user_message: string
+  draft_reply: string | null
+  suggested_action: "approve" | "reject"
+  reviewer: string | null
+  comment: string | null
+  reused_from: string | null
+  created_at: string
+}
+
+export interface ReviewDetail extends ReviewTask {
+  guard_results: GuardResultResponse[]
+}
+
+export interface ReviewCounts {
+  pending: number
+  pending_high: number
+}
+
+export interface ReviewPage {
+  items: ReviewTask[]
+  next_cursor: string | null
+  counts: ReviewCounts
+}
+
+export type ReviewDecision =
+  { comment: string | null } & (
+    { action: "approve" | "reject"; reply: null } | { action: "edit"; reply: string }
+  )
+
 export interface GuardSummary {
   request_id: string
   decision: Decision
@@ -144,6 +193,10 @@ export interface GuardSummary {
   latency_ms: { guards: number; llm: number; total: number }
   redacted_input?: string | null
   redactions: RedactionSpan[] | null
+  risk_level?: RiskLevel | null
+  pending_review?: boolean | null
+  review_task_id?: string | null
+  reused_review_id?: string | null
 }
 
 export interface ChatChunk {

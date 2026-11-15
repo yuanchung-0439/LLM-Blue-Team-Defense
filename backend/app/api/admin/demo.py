@@ -27,6 +27,7 @@ from app.db.models import (
     Policy,
     PolicyVersion,
     Review,
+    ReviewTask,
     SecurityEvent,
     Tenant,
     User,
@@ -244,7 +245,7 @@ router = build_router(settings.demo_mode)
 async def _clear_demo_data(session: Any) -> dict[str, int]:
     """只清除展示事件資料，不刪除設定、詞庫、規則或評測資料。"""
     counts: dict[str, int] = {}
-    for model in (Review, SecurityEvent, GuardResultRow, RequestRow):
+    for model in (ReviewTask, Review, SecurityEvent, GuardResultRow, RequestRow):
         result = await session.execute(delete(model))
         counts[model.__tablename__] = int(result.rowcount or 0)
     await session.execute(update(User).values(risk_level="normal"))

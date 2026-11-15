@@ -1,9 +1,10 @@
 import { create } from "zustand"
 
-import type { GuardSummary, RedactionSpan } from "@/api/types"
+import type { GuardSummary, RedactionSpan, ReviewStatus } from "@/api/types"
 
 export const UNFINISHED_INPUT = "（未完成）"
 export const UNSAVED_INPUT = "（未經遮罩，未保存原文）"
+export const REVIEW_PENDING = "這則訊息需要人工審查，審查完成後會在這裡顯示回覆。"
 const NEW_CONVERSATION = "新對話"
 
 window.localStorage.removeItem("bt-chat-v1")
@@ -13,7 +14,8 @@ export interface ChatMessageView {
   role: "user" | "assistant"
   text: string
   displayText?: string
-  status: "checking" | "streaming" | "done" | "blocked" | "error"
+  status: "checking" | "streaming" | "pending_review" | "done" | "blocked" | "error"
+  reviewStatus?: Exclude<ReviewStatus, "pending">
   requestId?: string
   redactions?: RedactionSpan[]
   guard?: GuardSummary
@@ -72,6 +74,9 @@ function persistMessage(message: ChatMessageView): ChatMessageView {
   }
   if (message.role === "assistant" && message.status === "streaming") {
     return { ...message, text: "", status: "error" }
+  }
+  if (message.status === "pending_review") {
+    return { ...message, text: REVIEW_PENDING, displayText: undefined }
   }
   return { ...message, displayText: undefined }
 }

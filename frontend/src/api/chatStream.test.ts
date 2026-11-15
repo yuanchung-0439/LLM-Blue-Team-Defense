@@ -67,6 +67,19 @@ describe("streamChat", () => {
     expect(events).toEqual([["guard", summary], ["delta", "部分"], ["refusal", "拒答", blocked], ["done", blocked]])
   })
 
+  it("在結束時套用空 delta 的最終審查摘要", async () => {
+    const final = { ...summary, decision: "flag", pending_review: true, review_task_id: "task-1" }
+    mockStream(
+      { x_guard: summary, choices: [{ index: 0, delta: { role: "assistant" } }] },
+      { choices: [{ index: 0, delta: { content: "審查後提供答覆" }, finish_reason: "stop" }] },
+      { x_guard: final, choices: [{ index: 0, delta: {}, finish_reason: null }] },
+      "[DONE]",
+    )
+    const { events, handlers } = recordEvents()
+    await streamChat(body, handlers, new AbortController().signal)
+    expect(events).toEqual([["guard", summary], ["delta", "審查後提供答覆"], ["done", final]])
+  })
+
   it("回報意外斷線且不自動重送", async () => {
     const fetch = mockStream({ x_guard: summary, choices: [] })
     const { events, handlers } = recordEvents()

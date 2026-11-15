@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import Dashboard from "@/pages/Dashboard"
 
 const hooks = vi.hoisted(() => ({
+  useReviewCounts: vi.fn(() => ({ data: { pending: 4, pending_high: 2 } })),
   useDashboardSummary: vi.fn(() => ({
     data: {
       total_requests: 80,
@@ -39,6 +40,16 @@ describe("監控儀表板", () => {
     expect(screen.getByText("12.5%")).toBeInTheDocument()
     expect(screen.getByText("85 ms")).toBeInTheDocument()
     expect(screen.getByText("$0.00")).toBeInTheDocument()
+  })
+
+  it("待審卡片顯示總數與高風險數並連到待審佇列", () => {
+    renderDashboard()
+    const link = screen.getByRole("link", { name: /待審/ })
+    expect(link).toHaveAttribute("href", "/review")
+    expect(link).toHaveTextContent("目前待審")
+    expect(link).toHaveTextContent("不受時間範圍影響")
+    expect(link).toHaveTextContent("4")
+    expect(link).toHaveTextContent("高風險 2")
   })
 
   it("切換範圍後更新所有查詢，並每 30 秒重抓攔截率", () => {

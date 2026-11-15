@@ -11,6 +11,7 @@ from typing import Any
 from uuid import UUID
 
 from redis.asyncio import Redis
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -33,13 +34,59 @@ async def persist(
     model: str | None = None,
     api_key_id: str | None = None,
     client_ip: str | None = None,
+    upsert_request: bool = False,
 ) -> None:
     """一次 commit 寫入 request、guard_results 與必要的 security_event。"""
     if session is not None:
-        await _persist_rows(ctx, session, source, model, api_key_id, client_ip)
+        await _persist_rows(ctx, session, source, model, api_key_id, client_ip, upsert_request)
         return
     async with async_session_factory() as owned_session:
-        await _persist_rows(ctx, owned_session, source, model, api_key_id, client_ip)
+        await _persist_rows(
+            ctx, owned_session, source, model, api_key_id, client_ip, upsert_request,
+        )
+
+
+async def request_record(
+    ctx: GuardContext,
+    *,
+    source: str = "api",
+    model: str | None = None,
+    api_key_id: str | None = None,
+    client_ip: str | None = None,
+) -> Request:
+    """建立已遮罩的請求列，可先與審查任務一起提交。"""
+    worst = _worst_result(ctx.results)
+    usage = ctx.usage or {}
+    model_name = model or settings.default_model
+    guard_latency = round(sum(r.latency_ms for r in ctx.results))
+    llm_latency = _integer(usage.get("latency_ms")) or 0
+    total_latency = _integer(usage.get("latency_total_ms"))
+    if total_latency is None:
+        total_latency = guard_latency + llm_latency
+    return Request(
+        id=ctx.request_id,
+        tenant_id=UUID(ctx.tenant_id),
+        user_id=_uuid_or_none(ctx.user_id) if ctx.user_id != api_key_id else None,
+        api_key_id=_uuid_or_none(api_key_id),
+        session_id=await redact_for_storage(ctx.session_id),
+        source=source,
+        model=model_name,
+        policy_version_id=_policy_version_id(ctx.policy),
+        input_redacted=await redact_for_storage(ctx.content_text),
+        input_hash=hashlib.sha256(ctx.original_text.encode("utf-8")).hexdigest(),
+        output_redacted=await redact_for_storage(ctx.llm_output),
+        decision=(worst.action if worst else Action.ALLOW).value,
+        blocked_stage=(worst.stage.value if worst and worst.action is Action.BLOCK else None),
+        attack_category=await _category(worst),
+        risk_score=max((r.score for r in ctx.results if r.score is not None), default=None),
+        prompt_tokens=_integer(usage.get("prompt_tokens")),
+        completion_tokens=_integer(usage.get("completion_tokens")),
+        cost_usd=_request_cost(model_name, usage),
+        latency_guard_ms=guard_latency,
+        latency_llm_ms=llm_latency,
+        latency_total_ms=total_latency,
+        client_ip=client_ip,
+    )
 
 
 async def _persist_rows(
@@ -49,58 +96,43 @@ async def _persist_rows(
     model: str | None,
     api_key_id: str | None,
     client_ip: str | None,
+    upsert_request: bool,
 ) -> None:
     worst = _worst_result(ctx.results)
-    usage = ctx.usage or {}
-    model_name = model or settings.default_model
-    guard_latency = round(sum(r.latency_ms for r in ctx.results))
-    llm_latency = _integer(usage.get("latency_ms")) or 0
-    total_latency = _integer(usage.get("latency_total_ms"))
-    if total_latency is None:
-        total_latency = guard_latency + llm_latency
-    rows: list[Any] = [
-        Request(
-            id=ctx.request_id,
-            tenant_id=UUID(ctx.tenant_id),
-            user_id=_uuid_or_none(ctx.user_id),
-            api_key_id=_uuid_or_none(api_key_id),
-            session_id=ctx.session_id,
-            source=source,
-            model=model_name,
-            policy_version_id=_policy_version_id(ctx.policy),
-            input_redacted=await redact_for_storage(ctx.content_text),
-            input_hash=hashlib.sha256(ctx.original_text.encode("utf-8")).hexdigest(),
-            output_redacted=await redact_for_storage(ctx.llm_output),
-            decision=(worst.action if worst else Action.ALLOW).value,
-            blocked_stage=(worst.stage.value if worst and worst.action is Action.BLOCK else None),
-            attack_category=_category(worst),
-            risk_score=max((r.score for r in ctx.results if r.score is not None), default=None),
-            prompt_tokens=_integer(usage.get("prompt_tokens")),
-            completion_tokens=_integer(usage.get("completion_tokens")),
-            cost_usd=_request_cost(model_name, usage),
-            latency_guard_ms=guard_latency,
-            latency_llm_ms=llm_latency,
-            latency_total_ms=total_latency,
-            client_ip=client_ip,
-        )
-    ]
-    rows.extend(
-        _guard_row(ctx.request_id, result, index) for index, result in enumerate(ctx.results)
+    request = await request_record(
+        ctx, source=source, model=model, api_key_id=api_key_id, client_ip=client_ip,
     )
+    category = request.attack_category
+    rows: list[Any] = []
+    if (ctx.usage or {}).get("stream_incomplete"):
+        rows.append(await _guard_row(ctx.request_id, GuardResult(
+            guard="runtime.stream", stage=Stage.RUNTIME, action=Action.ALLOW,
+            reasons=["stream_incomplete"],
+        ), len(ctx.results)))
+    for index, result in enumerate(ctx.results):
+        rows.append(await _guard_row(ctx.request_id, result, index))
     if worst is not None and worst.action in {Action.BLOCK, Action.FLAG}:
         rows.append(
             SecurityEvent(
                 request_id=ctx.request_id,
                 severity="high" if worst.action is Action.BLOCK else "medium",
-                category=_category(worst) or worst.guard,
+                category=category or worst.guard,
                 summary=f"{worst.guard} 判定為 {worst.action.value}",
             )
         )
     # models 之間沒有 relationship，unit of work 不保證插入順序：先 flush request 以滿足
     # guard_results / security_events 的外鍵，仍在同一個交易內一次 commit。
-    session.add(rows[0])
+    if upsert_request:
+        values = {name: value for name, value in vars(request).items() if not name.startswith("_")}
+        statement = insert(Request).values(**values)
+        await session.execute(statement.on_conflict_do_update(
+            index_elements=[Request.id],
+            set_={name: statement.excluded[name] for name in values if name != "id"},
+        ))
+    else:
+        session.add(request)
     await session.flush()
-    session.add_all(rows[1:])
+    session.add_all(rows)
     await session.commit()
     if worst is not None and worst.action in {Action.BLOCK, Action.FLAG}:
         payload = {
@@ -109,7 +141,7 @@ async def _persist_rows(
             "decision": worst.action.value,
             "stage": worst.stage.value,
             "guard": worst.guard,
-            "category": _category(worst) or worst.guard,
+            "category": category or worst.guard,
             "severity": "high" if worst.action is Action.BLOCK else "medium",
         }
         try:
@@ -127,10 +159,21 @@ async def _publish_event(payload: Mapping[str, object]) -> None:
         await client.aclose()
 
 
-def _guard_row(request_id: str, result: GuardResult, index: int) -> GuardResultRow:
+async def _redact_finding(value: Any) -> Any:
+    if isinstance(value, str):
+        return await redact_for_storage(value)
+    if isinstance(value, dict):
+        return {key: await _redact_finding(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [await _redact_finding(item) for item in value]
+    return value
+
+
+async def _guard_row(request_id: str, result: GuardResult, index: int) -> GuardResultRow:
     direction = "output" if result.stage is Stage.OUTPUT else "input"
+    reasons = [await redact_for_storage(reason) or "" for reason in result.reasons]
     error = next(
-        (r.removeprefix("guard_error:") for r in result.reasons if r.startswith("guard_error:")),
+        (r.removeprefix("guard_error:") for r in reasons if r.startswith("guard_error:")),
         None,
     )
     return GuardResultRow(
@@ -140,8 +183,8 @@ def _guard_row(request_id: str, result: GuardResult, index: int) -> GuardResultR
         direction=direction,
         action=result.action.value,
         score=result.score,
-        reasons=result.reasons,
-        findings=result.findings,
+        reasons=reasons,
+        findings=[await _redact_finding(finding) for finding in result.findings],
         latency_ms=result.latency_ms,
         error=error,
         seq=result.seq if result.seq is not None else index,
@@ -152,10 +195,14 @@ def _worst_result(results: list[GuardResult]) -> GuardResult | None:
     return max(results, key=lambda result: result.action.severity, default=None)
 
 
-def _category(result: GuardResult | None) -> str | None:
+async def _category(result: GuardResult | None) -> str | None:
     if result is None:
         return None
-    return result.reasons[0].split("@", 1)[0] if result.reasons else result.guard
+    if result.reasons:
+        reason = await redact_for_storage(result.reasons[0])
+        if reason:
+            return reason.split("@", 1)[0]
+    return result.guard
 
 
 def _policy_version_id(policy: Any) -> UUID | None:
