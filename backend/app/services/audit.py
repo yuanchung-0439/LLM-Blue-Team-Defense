@@ -77,7 +77,7 @@ async def request_record(
         output_redacted=await redact_for_storage(ctx.llm_output),
         decision=(worst.action if worst else Action.ALLOW).value,
         blocked_stage=(worst.stage.value if worst and worst.action is Action.BLOCK else None),
-        attack_category=_category(worst),
+        attack_category=await _category(worst),
         risk_score=max((r.score for r in ctx.results if r.score is not None), default=None),
         prompt_tokens=_integer(usage.get("prompt_tokens")),
         completion_tokens=_integer(usage.get("completion_tokens")),
@@ -102,21 +102,21 @@ async def _persist_rows(
     request = await request_record(
         ctx, source=source, model=model, api_key_id=api_key_id, client_ip=client_ip,
     )
+    category = request.attack_category
     rows: list[Any] = []
     if (ctx.usage or {}).get("stream_incomplete"):
-        rows.append(_guard_row(ctx.request_id, GuardResult(
+        rows.append(await _guard_row(ctx.request_id, GuardResult(
             guard="runtime.stream", stage=Stage.RUNTIME, action=Action.ALLOW,
             reasons=["stream_incomplete"],
         ), len(ctx.results)))
-    rows.extend(
-        _guard_row(ctx.request_id, result, index) for index, result in enumerate(ctx.results)
-    )
+    for index, result in enumerate(ctx.results):
+        rows.append(await _guard_row(ctx.request_id, result, index))
     if worst is not None and worst.action in {Action.BLOCK, Action.FLAG}:
         rows.append(
             SecurityEvent(
                 request_id=ctx.request_id,
                 severity="high" if worst.action is Action.BLOCK else "medium",
-                category=_category(worst) or worst.guard,
+                category=category or worst.guard,
                 summary=f"{worst.guard} 判定為 {worst.action.value}",
             )
         )
@@ -141,7 +141,7 @@ async def _persist_rows(
             "decision": worst.action.value,
             "stage": worst.stage.value,
             "guard": worst.guard,
-            "category": _category(worst) or worst.guard,
+            "category": category or worst.guard,
             "severity": "high" if worst.action is Action.BLOCK else "medium",
         }
         try:
@@ -159,10 +159,21 @@ async def _publish_event(payload: Mapping[str, object]) -> None:
         await client.aclose()
 
 
-def _guard_row(request_id: str, result: GuardResult, index: int) -> GuardResultRow:
+async def _redact_finding(value: Any) -> Any:
+    if isinstance(value, str):
+        return await redact_for_storage(value)
+    if isinstance(value, dict):
+        return {key: await _redact_finding(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [await _redact_finding(item) for item in value]
+    return value
+
+
+async def _guard_row(request_id: str, result: GuardResult, index: int) -> GuardResultRow:
     direction = "output" if result.stage is Stage.OUTPUT else "input"
+    reasons = [await redact_for_storage(reason) or "" for reason in result.reasons]
     error = next(
-        (r.removeprefix("guard_error:") for r in result.reasons if r.startswith("guard_error:")),
+        (r.removeprefix("guard_error:") for r in reasons if r.startswith("guard_error:")),
         None,
     )
     return GuardResultRow(
@@ -172,8 +183,8 @@ def _guard_row(request_id: str, result: GuardResult, index: int) -> GuardResultR
         direction=direction,
         action=result.action.value,
         score=result.score,
-        reasons=result.reasons,
-        findings=result.findings,
+        reasons=reasons,
+        findings=[await _redact_finding(finding) for finding in result.findings],
         latency_ms=result.latency_ms,
         error=error,
         seq=result.seq if result.seq is not None else index,
@@ -184,10 +195,14 @@ def _worst_result(results: list[GuardResult]) -> GuardResult | None:
     return max(results, key=lambda result: result.action.severity, default=None)
 
 
-def _category(result: GuardResult | None) -> str | None:
+async def _category(result: GuardResult | None) -> str | None:
     if result is None:
         return None
-    return result.reasons[0].split("@", 1)[0] if result.reasons else result.guard
+    if result.reasons:
+        reason = await redact_for_storage(result.reasons[0])
+        if reason:
+            return reason.split("@", 1)[0]
+    return result.guard
 
 
 def _policy_version_id(policy: Any) -> UUID | None:
