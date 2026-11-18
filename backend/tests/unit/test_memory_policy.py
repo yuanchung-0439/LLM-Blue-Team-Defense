@@ -7,7 +7,7 @@ from app.policy.models import validate_guard_configs
 
 def test_default_memory_policy() -> None:
     classes = discover_guard_classes()
-    for name, threshold in (("balanced", 0.75), ("strict", 0.8)):
+    for name, threshold in (("balanced", 0.58), ("strict", 0.62)):
         policy = get_default(name)
         assert policy.enabled("memory.write")
         assert policy.enabled("memory.recall")

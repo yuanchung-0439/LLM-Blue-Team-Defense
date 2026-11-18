@@ -68,7 +68,7 @@ _BALANCED_STAGES: dict[str, dict[str, dict[str, Any]]] = {
     },
     "memory": {
         "write": {"enabled": True, "user_ttl_days": 90, "max_chars": 500},
-        "recall": {"enabled": True, "user_top_k": 3, "example_top_k": 2, "min_similarity": 0.75},
+        "recall": {"enabled": True, "user_top_k": 3, "example_top_k": 2, "min_similarity": 0.58},
     },
     "runtime": {
         # 只記錄用量；每日 token 預算預設不限制（strict 才設上限）
@@ -88,7 +88,7 @@ def _strict_stages() -> dict[str, dict[str, dict[str, Any]]]:
     s["output"]["moderation"]["category_actions"] = {}
     s["output"]["keyword"]["dictionaries"] = ["confidential", "profanity"]
     s["output"]["pii"]["block_entities"] = ["CREDIT_CARD", "TW_NHI_CARD", "TW_MEDICAL_RECORD"]
-    s["memory"]["recall"]["min_similarity"] = 0.8
+    s["memory"]["recall"]["min_similarity"] = 0.62
     s["runtime"]["metrics"]["daily_token_budget"] = 200_000
     return s
 
