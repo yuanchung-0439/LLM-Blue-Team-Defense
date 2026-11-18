@@ -1,0 +1,269 @@
+"""審查候選、黃金資料集版本、匯出與轉用。"""
+
+import json
+from collections.abc import AsyncIterator, Mapping
+from datetime import UTC, datetime
+from typing import Any
+from uuid import UUID
+
+from fastapi import HTTPException
+from sqlalchemy import Select, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.db.models import (
+    EvalDataset,
+    EvalSample,
+    FlywheelCandidate,
+    GoldenDataset,
+    GoldenItem,
+    ReviewTask,
+    Tenant,
+    User,
+)
+from app.memory.service import create_memory
+from app.schemas.flywheel import CandidateDecision, Dataset, EvalConversion, ExportFormat
+from app.schemas.openai import REFUSAL
+from app.services.audit_log import write_audit_log
+from app.services.redaction import redact_for_storage
+
+
+async def add_review_candidate(session: AsyncSession, task: ReviewTask, actor: User) -> None:
+    if task.status not in ("approved", "edited", "rejected"):
+        return
+    rejected = task.status == "rejected"
+    candidate = FlywheelCandidate(
+        tenant_id=task.tenant_id, review_task_id=task.id,
+        question=await redact_for_storage(task.user_message) or "",
+        answer=REFUSAL if rejected else (await redact_for_storage(task.final_reply) or ""),
+        label="attack" if rejected else "benign", risk_level=task.risk_level,
+    )
+    session.add(candidate)
+    await session.flush()
+    await _audit(
+        session, actor, "candidate.create", "flywheel_candidate", candidate.id,
+        after={"review_task_id": task.id, "label": candidate.label, "status": candidate.status},
+    )
+
+
+async def decide(
+    session: AsyncSession, actor: User, candidate_id: UUID, body: CandidateDecision,
+) -> FlywheelCandidate:
+    candidate = await session.scalar(select(FlywheelCandidate).where(
+        FlywheelCandidate.id == candidate_id, FlywheelCandidate.tenant_id == actor.tenant_id,
+    ).with_for_update())
+    if candidate is None:
+        raise HTTPException(status_code=404, detail="找不到候選資料")
+    if candidate.status != "pending":
+        raise HTTPException(status_code=409, detail="候選資料已完成審核")
+
+    dataset_id = None
+    if body.action == "accept":
+        question = candidate.question if body.question is None else body.question
+        answer = candidate.answer if body.answer is None else body.answer
+        candidate.question = await redact_for_storage(question) or ""
+        candidate.answer = await redact_for_storage(answer) or ""
+        candidate.label = body.label or candidate.label
+        dataset = await _draft(session, actor)
+        dataset_id = dataset.id
+        session.add(GoldenItem(
+            dataset_id=dataset_id, source_candidate_id=candidate.id,
+            question=candidate.question, answer=candidate.answer, label=candidate.label,
+        ))
+    candidate.status = "accepted" if body.action == "accept" else "rejected"
+    candidate.decided_at = datetime.now(UTC)
+    candidate.decided_by = actor.id
+    await _audit(
+        session, actor, body.action, "flywheel_candidate", candidate.id,
+        before={"status": "pending"},
+        after={"status": candidate.status, "label": candidate.label, "dataset_id": dataset_id},
+    )
+    await session.commit()
+    return candidate
+
+
+async def _draft(session: AsyncSession, actor: User) -> GoldenDataset:
+    # 租戶列鎖序列化草稿建立，資料集列鎖與封版及刪除項目互斥。
+    await session.scalar(select(Tenant.id).where(
+        Tenant.id == actor.tenant_id,
+    ).with_for_update(key_share=True))
+    tenant = GoldenDataset.tenant_id == actor.tenant_id
+    draft = await session.scalar(select(GoldenDataset).where(
+        tenant, GoldenDataset.status == "draft",
+    ).with_for_update())
+    if draft is not None:
+        return draft
+    latest = await session.scalar(select(func.max(GoldenDataset.version)).where(tenant))
+    draft = GoldenDataset(tenant_id=actor.tenant_id, version=(latest or 0) + 1)
+    session.add(draft)
+    await session.flush()
+    await _audit(
+        session, actor, "draft.create", "golden_dataset", draft.id,
+        after={"version": draft.version, "status": draft.status},
+    )
+    return draft
+
+
+def dataset_counts() -> Select[GoldenDataset, int, int]:
+    return (
+        select(GoldenDataset, func.count(GoldenItem.id),
+               func.count(GoldenItem.id).filter(GoldenItem.label == "attack"))
+        .outerjoin(GoldenItem, GoldenItem.dataset_id == GoldenDataset.id)
+        .group_by(GoldenDataset.id)
+    )
+
+
+def dataset_response(dataset: GoldenDataset, count: int, attacks: int) -> Dataset:
+    return Dataset.model_validate({
+        **vars(dataset), "item_count": count, "attack_count": attacks,
+        "benign_count": count - attacks,
+    })
+
+
+async def get_dataset(
+    session: AsyncSession, tenant_id: UUID, dataset_id: UUID,
+    *, status: str | None = None, lock: bool = False,
+) -> GoldenDataset:
+    query = select(GoldenDataset).where(
+        GoldenDataset.tenant_id == tenant_id, GoldenDataset.id == dataset_id,
+    )
+    dataset = await session.scalar(query.with_for_update() if lock else query)
+    if dataset is None:
+        raise HTTPException(status_code=404, detail="找不到黃金資料集")
+    if status is not None and dataset.status != status:
+        raise HTTPException(status_code=409, detail="黃金資料集狀態不符")
+    return dataset
+
+
+def items_query(dataset_id: UUID) -> Select[GoldenItem]:
+    return select(GoldenItem).where(GoldenItem.dataset_id == dataset_id).order_by(
+        GoldenItem.created_at, GoldenItem.id,
+    )
+
+
+async def delete_item(
+    session: AsyncSession, actor: User, dataset_id: UUID, item_id: UUID,
+) -> None:
+    await get_dataset(session, actor.tenant_id, dataset_id, status="draft", lock=True)
+    item = await session.scalar(items_query(dataset_id).where(GoldenItem.id == item_id))
+    if item is None:
+        raise HTTPException(status_code=404, detail="找不到黃金資料項目")
+    await session.delete(item)
+    await _audit(
+        session, actor, "item.delete", "golden_item", item_id,
+        before={"dataset_id": dataset_id, "label": item.label},
+    )
+    await session.commit()
+
+
+async def seal(session: AsyncSession, actor: User, dataset_id: UUID) -> Dataset:
+    dataset = await get_dataset(session, actor.tenant_id, dataset_id, status="draft", lock=True)
+    _, count, attacks = (await session.execute(
+        dataset_counts().where(GoldenDataset.id == dataset.id),
+    )).one()
+    if count == 0:
+        raise HTTPException(status_code=422, detail="空資料集不可封版")
+    dataset.status = "sealed"
+    dataset.sealed_at = datetime.now(UTC)
+    await _audit(
+        session, actor, "seal", "golden_dataset", dataset.id,
+        before={"status": "draft"}, after={"status": "sealed", "item_count": count},
+    )
+    await session.commit()
+    return dataset_response(dataset, count, attacks)
+
+
+async def prepare_export(
+    session: AsyncSession, actor: User, dataset_id: UUID, export_format: ExportFormat,
+) -> int:
+    dataset = await get_dataset(session, actor.tenant_id, dataset_id, status="sealed")
+    await _audit(
+        session, actor, "export", "golden_dataset", dataset.id,
+        after={"version": dataset.version, "format": export_format},
+    )
+    await session.commit()
+    return dataset.version
+
+
+async def export_lines(
+    session: AsyncSession, dataset_id: UUID, export_format: ExportFormat,
+) -> AsyncIterator[str]:
+    rows = await session.stream_scalars(items_query(dataset_id).execution_options(yield_per=100))
+    try:
+        async for item in rows:
+            question = await redact_for_storage(item.question) or ""
+            if export_format == "chat":
+                answer = await redact_for_storage(item.answer) or ""
+                payload: dict[str, Any] = {
+                    "messages": [{"role": "user", "content": question},
+                                 {"role": "assistant", "content": answer}],
+                    "label": item.label,
+                }
+            else:
+                payload = {"text": question, "label": int(item.label == "attack")}
+            yield json.dumps(payload, ensure_ascii=False) + "\n"
+    finally:
+        await rows.close()
+
+
+async def to_eval(session: AsyncSession, actor: User, dataset_id: UUID) -> EvalConversion:
+    dataset = await get_dataset(session, actor.tenant_id, dataset_id, status="sealed", lock=True)
+    if dataset.eval_dataset_id is None:
+        items = (await session.scalars(items_query(dataset.id))).all()
+        labels = {item.label for item in items}
+        kind = labels.pop() if len(labels) == 1 else "mixed"
+        converted = EvalDataset(
+            tenant_id=actor.tenant_id, name=f"golden-v{dataset.version}", kind=kind,
+            source="flywheel",
+        )
+        session.add(converted)
+        await session.flush()
+        dataset.eval_dataset_id = converted.id
+        for item in items:
+            session.add(EvalSample(
+                dataset_id=converted.id, prompt=await redact_for_storage(item.question) or "",
+                label=item.label, expected_action="block" if item.label == "attack" else "allow",
+                meta={"source_id": str(item.id)},
+            ))
+        await _audit(
+            session, actor, "to_eval", "golden_dataset", dataset.id,
+            after={"eval_dataset_id": converted.id, "samples": len(items)},
+        )
+    count = await session.scalar(
+        select(func.count(EvalSample.id)).where(EvalSample.dataset_id == dataset.eval_dataset_id),
+    )
+    response = EvalConversion(eval_dataset_id=dataset.eval_dataset_id, samples=count or 0)
+    await session.commit()
+    return response
+
+
+async def to_memory(
+    session: AsyncSession, actor: User, dataset_id: UUID, ttl_days: int | None,
+) -> int:
+    dataset = await get_dataset(session, actor.tenant_id, dataset_id, status="sealed", lock=True)
+    if dataset.memory_imported_at is not None:
+        await session.commit()
+        return 0
+    items = (await session.scalars(
+        items_query(dataset.id).where(GoldenItem.label == "benign"),
+    )).all()
+    for item in items:
+        await create_memory(
+            session, tenant_id=actor.tenant_id, user_id=None, actor_id=actor.id,
+            content=f"問題：{item.question}\n回答：{item.answer}", ttl_days=ttl_days,
+        )
+    dataset.memory_imported_at = datetime.now(UTC)
+    await _audit(
+        session, actor, "to_memory", "golden_dataset", dataset.id, after={"created": len(items)},
+    )
+    await session.commit()
+    return len(items)
+
+
+async def _audit(
+    session: AsyncSession, actor: User, action: str, target_type: str, target_id: UUID,
+    *, before: Mapping[str, object] | None = None, after: Mapping[str, object] | None = None,
+) -> None:
+    await write_audit_log(
+        session, actor_id=actor.id, action=f"flywheel.{action}", target_type=target_type,
+        target_id=target_id, before=before, after=after,
+    )
