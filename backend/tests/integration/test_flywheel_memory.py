@@ -18,7 +18,16 @@ from sqlalchemy.pool import NullPool
 from app.api.admin.demo import _clear_demo_data
 from app.core.config import settings
 from app.core.security import create_access_token
-from app.db.models import AuditLog, EvalSample, GuardResult, Request, ReviewTask, Tenant, User
+from app.db.models import (
+    AuditLog,
+    EvalSample,
+    GuardResult,
+    PolicyVersion,
+    Request,
+    ReviewTask,
+    Tenant,
+    User,
+)
 from app.db.session import async_session_factory, get_session
 from app.guards.base import Action, BaseGuard, Stage
 from app.main import app
@@ -67,15 +76,19 @@ async def user(db, role="admin", tenant=None):
 
 
 async def task(db, actor):
+    # 沿用審查要求策略版本相同，測試資料一律掛在同一個策略版本上
+    policy_version_id = await db.scalar(select(PolicyVersion.id).limit(1))
     request = Request(
         id=f"req_{uuid4()}", tenant_id=actor.tenant_id, user_id=actor.id,
         model="test", source="gateway", input_hash="test", decision="allow",
+        policy_version_id=policy_version_id,
     )
     row = ReviewTask(
         request_id=request.id, tenant_id=actor.tenant_id, user_id=actor.id, risk_level="medium",
         mode="post", status="pending", reasons=[], triggered=[], user_message="如何掛號？",
         draft_reply="請攜帶證件。", suggested_action="approve",
         question_hash=hashlib.sha256(b"how to register?").hexdigest(),
+        policy_version_id=policy_version_id,
     )
     db.add(request)
     await db.flush()
@@ -111,8 +124,9 @@ async def test_flywheel_lifecycle(db, monkeypatch):
             id=f"req_{uuid4()}", tenant_id=actor.tenant_id, user_id=actor.id,
             model="test", source="api", input_hash="test", decision="allow",
             input_redacted="How to register?",
+            policy_version_id=await db.scalar(select(PolicyVersion.id).limit(1)),
         )
-        reused = await review_service.create_task(
+        reused, _ = await review_service.create_task(
             db, GuardContext(
                 request_id=request_row.id, tenant_id=str(actor.tenant_id), user_id=str(actor.id),
                 original_text=request_row.input_redacted, messages=[],
