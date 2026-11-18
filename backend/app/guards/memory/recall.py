@@ -21,7 +21,7 @@ class MemoryRecallConfig(GuardConfig):
     timeout: float = Field(default=5.0, gt=0)
     user_top_k: int = Field(default=3, ge=0, le=50)
     example_top_k: int = Field(default=2, ge=0, le=50)
-    min_similarity: float = Field(default=0.75, ge=0, le=1)
+    min_similarity: float = Field(default=0.58, ge=0, le=1)
 
 
 class MemoryRecallGuard(BaseGuard):
