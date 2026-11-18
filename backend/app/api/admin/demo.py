@@ -8,22 +8,26 @@ import json
 import random
 import time
 from typing import Annotated, Any
+from uuid import UUID
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from redis.asyncio import Redis
 from sqlalchemy import delete, func, select, update
+from sqlalchemy.orm import defer
 
 from app.api.gateway import active_policy
 from app.core.config import settings
 from app.core.deps import AuthenticatedCaller, Session, require_role
 from app.db.models import (
-    GuardResult as GuardResultRow,
-)
-from app.db.models import (
+    EvalResult,
+    FlywheelCandidate,
+    GoldenDataset,
+    GoldenItem,
     Keyword,
     KeywordDictionary,
+    Memory,
     Policy,
     PolicyVersion,
     Review,
@@ -33,10 +37,14 @@ from app.db.models import (
     User,
 )
 from app.db.models import (
+    GuardResult as GuardResultRow,
+)
+from app.db.models import (
     Request as RequestRow,
 )
 from app.guards.base import BaseGuard, Stage
 from app.guards.runtime.risk import RiskTracker
+from app.memory.service import log_change
 from app.pipeline.context import build_context
 from app.pipeline.executor import Pipeline
 from app.policy.engine import PolicyEngine
@@ -78,7 +86,7 @@ async def reset_demo(
     session: Session,
     current_user: AdminUser,
 ) -> dict[str, Any]:
-    counts = await _clear_demo_data(session)
+    counts = await _clear_demo_data(session, current_user.tenant_id, current_user.id)
     tracker: RiskTracker | None = getattr(request.app.state, "risk_tracker", None)
     if tracker is not None:  # DB 的 risk_level 已重設，Redis 的升級標記也要清掉
         counts["risk_keys"] = await tracker.reset_tenant(str(current_user.tenant_id))
@@ -242,13 +250,37 @@ def build_router(enabled: bool) -> APIRouter:
 router = build_router(settings.demo_mode)
 
 
-async def _clear_demo_data(session: Any) -> dict[str, int]:
-    """只清除展示事件資料，不刪除設定、詞庫、規則或評測資料。"""
+async def _clear_demo_data(session: Any, tenant_id: UUID, actor_id: UUID) -> dict[str, int]:
+    """清除租戶的展示資料，保留設定、詞庫、規則與評測資料。"""
+    datasets = select(GoldenDataset.id).where(GoldenDataset.tenant_id == tenant_id)
+    requests = select(RequestRow.id).where(
+        RequestRow.tenant_id == tenant_id, RequestRow.source != "eval",
+        ~select(EvalResult.id).where(EvalResult.request_id == RequestRow.id).exists(),
+    )
+    events = select(SecurityEvent.id).where(SecurityEvent.request_id.in_(requests))
     counts: dict[str, int] = {}
-    for model in (ReviewTask, Review, SecurityEvent, GuardResultRow, RequestRow):
-        result = await session.execute(delete(model))
+    for model, condition in (
+        (GoldenItem, GoldenItem.dataset_id.in_(datasets)),
+        (GoldenDataset, GoldenDataset.tenant_id == tenant_id),
+        (FlywheelCandidate, FlywheelCandidate.tenant_id == tenant_id),
+        (ReviewTask, ReviewTask.tenant_id == tenant_id),
+        (Review, Review.event_id.in_(events)),
+        (SecurityEvent, SecurityEvent.request_id.in_(requests)),
+        (GuardResultRow, GuardResultRow.request_id.in_(requests)),
+        (RequestRow, RequestRow.id.in_(requests)),
+    ):
+        result = await session.execute(delete(model).where(condition))
         counts[model.__tablename__] = int(result.rowcount or 0)
-    await session.execute(update(User).values(risk_level="normal"))
+    memories = (await session.scalars(
+        delete(Memory).where(Memory.tenant_id == tenant_id).returning(Memory)
+        .options(defer(Memory.embedding)),
+    )).all()
+    counts["memories"] = len(memories)
+    for memory in memories:
+        await log_change(session, memory, "memory.delete", actor_id)
+    await session.execute(
+        update(User).where(User.tenant_id == tenant_id).values(risk_level="normal"),
+    )
     return counts
 
 

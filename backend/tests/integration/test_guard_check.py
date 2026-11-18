@@ -42,6 +42,7 @@ def client(allow_all_policy_engine: object) -> Iterator[TestClient]:
         Stage.DLP: [fake_guard("dlp.block", Stage.DLP, Action.BLOCK)],
         Stage.PROMPT: [fake_guard("prompt.late", Stage.PROMPT, Action.FLAG)],
         Stage.OUTPUT: [fake_guard("output.one", Stage.OUTPUT, Action.FLAG)],
+        Stage.MEMORY: [fake_guard("memory.write", Stage.MEMORY, Action.ALLOW)],
     }
     app.dependency_overrides[get_caller] = lambda: AuthenticatedCaller("user", "tenant")
     app.dependency_overrides[get_session] = lambda: None
@@ -94,6 +95,15 @@ def test_empty_stage_list_runs_nothing(client: TestClient) -> None:
 
     assert response.status_code == 200
     assert response.json()["decision"] == "allow"
+    assert response.json()["results"] == []
+
+
+def test_guard_check_does_not_run_memory_stage(client: TestClient) -> None:
+    response = client.post(
+        "/v1/guard/check", json={"text": "請記住本輪內容", "stages": ["memory"]},
+    )
+
+    assert response.status_code == 200
     assert response.json()["results"] == []
 
 

@@ -160,7 +160,9 @@ async def _publish_event(payload: Mapping[str, object]) -> None:
 
 
 def _guard_row(request_id: str, result: GuardResult, index: int) -> GuardResultRow:
-    direction = "output" if result.stage is Stage.OUTPUT else "input"
+    direction = (
+        result.stage.value if result.stage in (Stage.OUTPUT, Stage.MEMORY) else "input"
+    )
     error = next(
         (r.removeprefix("guard_error:") for r in result.reasons if r.startswith("guard_error:")),
         None,
