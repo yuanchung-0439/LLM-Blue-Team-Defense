@@ -4,11 +4,13 @@ from __future__ import annotations
 
 from typing import Any
 
+from arq import cron
 from arq.connections import RedisSettings
 
 from app.core.config import settings
 from app.eval.runner import run_eval
 from app.guards.registry import load_all_guards
+from app.memory.maintenance import purge_expired_job
 
 
 async def startup(ctx: dict[str, Any]) -> None:
@@ -17,6 +19,7 @@ async def startup(ctx: dict[str, Any]) -> None:
 
 class WorkerSettings:
     functions = [run_eval]
+    cron_jobs = [cron(purge_expired_job, minute=0)]
     on_startup = startup
     redis_settings = RedisSettings.from_dsn(settings.redis_url)
     max_jobs = 1

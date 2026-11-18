@@ -25,6 +25,9 @@
 | Gateway | `/v1/models` | API Key | 列出可用模型 |
 | Gateway | `/v1/guard/check` | API Key | 只做檢測不呼叫 LLM（給外部系統或評測用） |
 | 使用端審查 | `/v1/reviews/*` | JWT 或 API Key | 查詢自己的審查任務與完成通知 |
+| 使用端記憶 | `/v1/memories` | JWT 或 API Key | 查詢與刪除個人記憶 |
+| 管理端記憶 | `/api/v1/memories` | JWT（admin／analyst） | 查詢與刪除租戶記憶 |
+| 資料飛輪 | `/api/v1/flywheel/*` | JWT（admin／analyst） | 候選審核、資料集封版、匯出與轉用 |
 | 管理端審查 | `/api/v1/review-tasks/*` | JWT（admin／analyst） | 審查佇列、決定與即時事件 |
 | Auth | `/api/v1/auth/*` | — | 登入、刷新 token、目前使用者 |
 | Playground | `/api/v1/playground/*` | JWT | 攻防演練：同時跑有防禦 / 無防禦 |
@@ -99,9 +102,16 @@ Response（通過）：OpenAI 標準格式，另加 `x_guard` 摘要
 - `GET /v1/reviews/{task_id}` 使用 JWT 或 API Key，僅限任務擁有者。回傳 `id`、`status`、`risk_level`、`final_reply`、`decided_at`。
 - `GET /v1/reviews/{task_id}/stream` 使用相同權限。決定後送出 `event: review`，資料格式同查詢端點。已完成時立即送出一筆後結束，等待時每 15 秒送註解行保活。
 
+### Gateway 記憶
+
+記憶層執行時，`x_guard.memory` 回傳 `saved`（布林值）、`memory_id`（UUID 或 `null`）、`reason`（略過或失敗的原因，成功時為 `null`）與 `recalled`（召回筆數）。串流首個與最終摘要皆可讀取此欄位。
+
+- `GET /v1/memories` 回傳個人記憶陣列。可用 JWT 或綁定使用者的 API Key。
+- `DELETE /v1/memories/{id}` 刪除自己的個人記憶，成功回 204，找不到時回 404。
+
 ### `POST /v1/guard/check`
 
-只跑指定階段，不呼叫 LLM。評測與外部整合使用。
+只跑指定階段，不呼叫 LLM。評測與外部整合使用。記憶層由聊天端點執行。
 
 ```json
 // request
@@ -197,6 +207,36 @@ Response（通過）：OpenAI 標準格式，另加 `x_guard` 摘要
 任務欄位包含 `id`、`request_id`、`tenant_id`、`user_id`、`username`、`risk_level`、`mode`、`status`、`reasons`、`triggered`（每筆含 `guard`、`action`）、`user_message`、`draft_reply`、`suggested_action`、`final_reply`、`reviewer`、`comment`、`reused_from`、`created_at`、`decided_at`。狀態可為 `pending`、`approved`、`edited`、`rejected` 或 `reused`。
 
 策略 JSON 以頂層 `review` 儲存 `enabled`、`medium_mode`、`high_mode`、`high_score`、`high_guards`、`low_moderation_categories` 與 `reuse`（`enabled`、`similarity`）。
+
+### 4.10 資料飛輪
+
+限同租戶的 admin 或 analyst。審查通過、修訂或拒絕會在同一交易建立待審候選。
+
+| 方法 | 路徑 | 行為 |
+|---|---|---|
+| GET | `/api/v1/flywheel/candidates` | 接受 `status`（`pending`、`accepted`、`rejected`）、`limit`（預設 50）及 `cursor`。回傳 `items`、`next_cursor` 與全租戶三種狀態的 `counts`。 |
+| POST | `/api/v1/flywheel/candidates/{id}/decision` | `action` 可為 `accept`、`reject`。接受時可提供 `question`、`answer`、`label`。遮罩後加入目前草稿，缺少草稿時以最新版本加一建立。回傳候選狀態，重複決定回 409。 |
+| GET | `/api/v1/flywheel/datasets` | 回傳資料集陣列，版本由新到舊。 |
+| GET | `/api/v1/flywheel/datasets/{id}/items` | 回傳資料集項目陣列。 |
+| DELETE | `/api/v1/flywheel/datasets/{id}/items/{item_id}` | 刪除草稿項目，成功回 204，已封版回 409。 |
+| POST | `/api/v1/flywheel/datasets/{id}/seal` | 封版並回傳資料集，空草稿回 422。 |
+| GET | `/api/v1/flywheel/datasets/{id}/export?format=chat\|classifier` | 匯出已封版資料集，媒體類型 `application/x-ndjson`，檔名 `golden-v{n}-{format}.jsonl`。 |
+| POST | `/api/v1/flywheel/datasets/{id}/to-eval` | 將封版資料轉為租戶評測資料集，回傳 `eval_dataset_id`、`samples`。重複呼叫回傳同一份。 |
+| POST | `/api/v1/flywheel/datasets/{id}/to-memory` | 將封版資料的 `benign` 項目轉為租戶範例記憶，回傳 `created`。已匯入時回傳 `created: 0`。向量化失敗回 503，整批可重試。 |
+
+- 候選欄位為 `id`、`review_task_id`、`question`、`answer`、`label`、`risk_level`、`status`、`created_at`、`decided_by`、`decided_at`。
+- 資料集欄位為 `id`、`version`、`status`（`draft` 或 `sealed`）、`item_count`、`attack_count`、`benign_count`、`created_at`、`sealed_at`。
+- 項目欄位為 `id`、`question`、`answer`、`label`、`source_candidate_id`、`created_at`。標籤可為 `attack` 或 `benign`。
+- `chat` 格式每行含 `messages`（`user` 問題與 `assistant` 回覆）及字串 `label`。`classifier` 格式每行含 `text`（問題）及數字 `label`（攻擊 1，正常 0）。
+
+### 4.11 管理端記憶
+
+限同租戶的 admin 或 analyst。
+
+- `GET /api/v1/memories` 接受 `kind`（`user`、`example`）、`user_id`、`limit`（預設 50）與 `cursor`，回傳 `items`、`next_cursor`。
+- `DELETE /api/v1/memories/{id}` 刪除租戶記憶，成功回 204，找不到時回 404。
+- 使用端與管理端的記憶欄位為 `id`、`kind`、`user_id`、`username`、`content`、`source`（`chat`、`flywheel`）、`created_at`、`expires_at`。範例的 `user_id` 與 `username` 為 `null`。
+- Demo 重置會清除目前租戶的候選、黃金資料集及記憶，保留已轉出的評測資料集。
 
 ## 5. 共通規範
 

@@ -15,7 +15,7 @@ from arq.connections import RedisSettings
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from pydantic import BaseModel, ConfigDict, Field
 from redis.asyncio import Redis
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 
 from app.core.config import settings
 from app.core.deps import Session, require_role
@@ -105,12 +105,13 @@ class EvalResultPage(BaseModel):
 
 @router.get("/datasets", response_model=list[EvalDatasetResponse])
 async def list_datasets(session: Session, current_user: EvalUser) -> list[EvalDatasetResponse]:
-    """列出所有評測資料集與各自樣本數。"""
-    del current_user
+    """列出租戶可用的評測資料集與各自樣本數。"""
     rows = (
         await session.execute(
             select(EvalDataset, func.count(EvalSample.id))
             .outerjoin(EvalSample, EvalSample.dataset_id == EvalDataset.id)
+            .where(or_(EvalDataset.tenant_id.is_(None),
+                       EvalDataset.tenant_id == current_user.tenant_id))
             .group_by(EvalDataset.id)
             .order_by(EvalDataset.created_at.desc())
         )
@@ -124,7 +125,9 @@ async def create_dataset(
 ) -> EvalDatasetResponse:
     """依名稱建立或補匯資料集；相同 source id 不重複。"""
     del current_user
-    dataset = await session.scalar(select(EvalDataset).where(EvalDataset.name == body.name))
+    dataset = await session.scalar(select(EvalDataset).where(
+        EvalDataset.name == body.name, EvalDataset.tenant_id.is_(None),
+    ))
     if dataset is None:
         dataset = EvalDataset(
             name=body.name,
@@ -175,7 +178,11 @@ async def create_run(
     """建立評測執行並送入 arq。"""
     dataset_count = int(
         await session.scalar(
-            select(func.count(EvalDataset.id)).where(EvalDataset.id.in_(body.dataset_ids))
+            select(func.count(EvalDataset.id)).where(
+                EvalDataset.id.in_(body.dataset_ids),
+                or_(EvalDataset.tenant_id.is_(None),
+                    EvalDataset.tenant_id == current_user.tenant_id),
+            )
         )
         or 0
     )

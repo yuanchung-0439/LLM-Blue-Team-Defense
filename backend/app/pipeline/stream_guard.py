@@ -68,6 +68,8 @@ def sse(chunk: ChatChunk, *, final_summary: bool = False) -> str:
     data = chunk.model_dump(mode="json", exclude_none=True)
     data["x_guard"].setdefault("redacted_input", None)
     data["x_guard"].setdefault("redactions", None)
+    if chunk.x_guard.memory is not None:
+        data["x_guard"]["memory"] = chunk.x_guard.memory.model_dump(mode="json")
     if final_summary:
         data["choices"][0]["finish_reason"] = None
     return f'data: {json.dumps(data, ensure_ascii=False, separators=(",", ":"))}\n\n'

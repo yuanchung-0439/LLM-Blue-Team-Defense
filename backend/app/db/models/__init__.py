@@ -2,6 +2,7 @@
 
 from app.db.models.dlp import DetectionRule, Keyword, KeywordDictionary
 from app.db.models.evaluation import EvalDataset, EvalResult, EvalRun, EvalSample
+from app.db.models.flywheel import FlywheelCandidate, GoldenDataset, GoldenItem
 from app.db.models.gateway import AuditLog, GuardResult, Request, Review, SecurityEvent
 from app.db.models.identity import (
     ApiKey,
@@ -11,6 +12,7 @@ from app.db.models.identity import (
     Tenant,
     User,
 )
+from app.db.models.memory import Memory
 from app.db.models.review import ReviewTask
 
 __all__ = [
@@ -21,9 +23,13 @@ __all__ = [
     "EvalResult",
     "EvalRun",
     "EvalSample",
+    "FlywheelCandidate",
+    "GoldenDataset",
+    "GoldenItem",
     "GuardResult",
     "Keyword",
     "KeywordDictionary",
+    "Memory",
     "Policy",
     "PolicyVersion",
     "PromptTemplate",

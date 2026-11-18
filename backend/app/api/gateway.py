@@ -2,7 +2,7 @@
 
 流程（docs/01 §2）：
 驗證呼叫者 → 建立 GuardContext → ①②③ 輸入層 → 被擋則回安全拒答（不呼叫 LLM）
-→ 呼叫 LLM → ⑥ 輸出層 → BackgroundTasks 非同步寫入稽核（ADR-5）。
+→ ⑦ 記憶層 → 呼叫 LLM → ⑥ 輸出層 → BackgroundTasks 非同步寫入稽核（ADR-5）。
 
 - 被擋時回 HTTP 200 + `finish_reason="content_filter"`；限流（`input.rate_limit`）例外，
   回 429 + `Retry-After`，讓呼叫端可依標準方式退避。
@@ -125,7 +125,8 @@ async def guard_check(
     pipe = Pipeline(guards, policy)
     start = len(ctx.results)
     for stage in body.stages:
-        await pipe.run_stage(stage, ctx)
+        if stage is not Stage.MEMORY:
+            await pipe.run_stage(stage, ctx)
     decision = aggregate(ctx.results[start:])
     return GuardCheckResponse(
         decision=decision.action,
@@ -223,6 +224,8 @@ async def chat_completions(
                 media_type=_SSE, headers={"X-Request-ID": ctx.request_id}, background=background,
             )
         return _blocked_response(ctx, decision, model, background)
+
+    await pipe.run_stage(Stage.MEMORY, ctx)
 
     cfg = ctx.policy.review
     buffered = False

@@ -6,12 +6,13 @@
    Output 層則套用到 `ctx.llm_output`。
 3. 任一層出現 BLOCK 且策略 `fail_fast` → 立即短路，後續層不執行（也不呼叫 LLM）。
 4. Guard 例外或逾時 → 依 `on_error`（fail_open / fail_closed）轉成 ALLOW / BLOCK，
-   原因記為 `guard_error:<型別>`。
+   原因記為 `guard_error:<型別>`。記憶層失敗時略過，主對話繼續。
 5. 每個 Guard 有獨立 timeout（設定 `timeout`，預設 2 秒）。
 6. 每筆結果依序填入 `seq`、加入 `ctx.results`，並呼叫 `ctx.emit()`（演練台 SSE）。
 
 `input.normalize` 必須先於其他 Input Guard 執行（其餘 Guard 才看得到正規化後的文字），
 因此列在 `LEADING_GUARDS`，會在同層其他 Guard 之前單獨執行。
+`memory.recall` 同樣先於 `memory.write` 執行，避免召回本輪剛寫入的記憶。
 """
 
 from __future__ import annotations
@@ -37,7 +38,7 @@ __all__ = [
 INPUT_STAGES: tuple[Stage, ...] = (Stage.INPUT, Stage.DLP, Stage.PROMPT)
 OUTPUT_STAGES: tuple[Stage, ...] = (Stage.OUTPUT, Stage.RUNTIME)
 """⑧ Runtime 在取得 LLM 回應與 usage 後執行（每日 token 預算）。"""
-LEADING_GUARDS: frozenset[str] = frozenset({"input.normalize"})
+LEADING_GUARDS: frozenset[str] = frozenset({"input.normalize", "memory.recall"})
 DEFAULT_TIMEOUT = 2.0
 
 
@@ -115,7 +116,11 @@ class Pipeline:
             timeout = guard.parse_config(cfg).timeout
             res = await asyncio.wait_for(guard.check(ctx, cfg), timeout=timeout)
         except Exception as e:  # 逾時、模型錯誤都依 on_error 處理，不讓單一 Guard 拖垮請求
-            action = Action.BLOCK if self.policy.on_error == "fail_closed" else Action.ALLOW
+            action = (
+                Action.BLOCK
+                if guard.stage is not Stage.MEMORY and self.policy.on_error == "fail_closed"
+                else Action.ALLOW
+            )
             res = guard.result(action, reasons=[f"guard_error:{type(e).__name__}"])
         res.latency_ms = (time.perf_counter() - t0) * 1000
         return res

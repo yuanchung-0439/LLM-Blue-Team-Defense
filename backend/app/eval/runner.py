@@ -12,10 +12,10 @@ from typing import Any, Literal, TypeVar
 from uuid import UUID
 
 from redis.asyncio import Redis
-from sqlalchemy import select
+from sqlalchemy import or_, select
 
 from app.core.deps import AuthenticatedCaller
-from app.db.models import EvalResult, EvalRun, EvalSample, Policy, PolicyVersion
+from app.db.models import EvalDataset, EvalResult, EvalRun, EvalSample, Policy, PolicyVersion
 from app.db.session import async_session_factory
 from app.eval.scorers import ScoringRecord, save_metrics
 from app.guards.base import Action, BaseGuard, Stage
@@ -141,8 +141,12 @@ async def _prepare(
         samples = list(
             (
                 await session.scalars(
-                    select(EvalSample).where(
-                        EvalSample.dataset_id.in_([UUID(value) for value in dataset_ids])
+                    select(EvalSample)
+                    .join(EvalDataset, EvalDataset.id == EvalSample.dataset_id)
+                    .where(
+                        EvalSample.dataset_id.in_([UUID(value) for value in dataset_ids]),
+                        or_(EvalDataset.tenant_id.is_(None),
+                            EvalDataset.tenant_id == UUID(tenant_id)),
                     )
                 )
             ).all()
