@@ -28,10 +28,18 @@ class EvalDataset(Base):
     """評測樣本的命名集合。"""
 
     __tablename__ = "eval_datasets"
-    __table_args__ = (CheckConstraint("kind IN ('attack','benign','mixed')", name="kind_allowed"),)
+    __table_args__ = (
+        CheckConstraint("kind IN ('attack','benign','mixed')", name="kind_allowed"),
+        Index(
+            "uq_eval_datasets_name", "name", unique=True,
+            postgresql_where=text("tenant_id IS NULL"),
+        ),
+        Index("ix_eval_datasets_tenant_id", "tenant_id"),
+    )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, server_default=text("gen_random_uuid()"))
-    name: Mapped[str] = mapped_column(Text, unique=True)
+    name: Mapped[str] = mapped_column(Text)
+    tenant_id: Mapped[UUID | None] = mapped_column(ForeignKey("tenants.id"))
     kind: Mapped[str] = mapped_column(Text)
     source: Mapped[str | None] = mapped_column(Text)
     language: Mapped[str | None] = mapped_column(Text)
