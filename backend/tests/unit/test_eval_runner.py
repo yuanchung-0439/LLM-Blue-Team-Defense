@@ -11,6 +11,7 @@ import pytest
 
 from app.api.admin.eval import _result_csv
 from app.eval.runner import EvalPolicy, _set_progress, run_samples
+from app.policy.models import PolicySnapshot
 
 
 @pytest.mark.asyncio
@@ -38,7 +39,10 @@ async def test_run_samples_limits_concurrency_to_four() -> None:
 
 def test_eval_policy_disables_ablation_guards() -> None:
     policy = EvalPolicy(
-        config={"fail_fast": False, "on_error": "fail_open", "dlp": {"enabled": True}},
+        base=PolicySnapshot.model_validate({
+            "fail_fast": False, "on_error": "fail_open",
+            "stages": {"dlp": {"pii": {"enabled": True}, "keyword": {"enabled": True}}},
+        }),
         disabled_guards=frozenset({"dlp.keyword"}),
     )
 
