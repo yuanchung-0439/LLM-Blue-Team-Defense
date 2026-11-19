@@ -5,8 +5,9 @@ from math import isfinite
 from uuid import UUID
 
 from fastapi import HTTPException
-from sqlalchemy import Select, select
+from sqlalchemy import Select, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.sql.elements import ColumnElement
 
 from app.db.models import Memory, User
 from app.schemas.memory import MemoryKind, MemoryResponse
@@ -39,6 +40,15 @@ async def create_memory(
     actor_id: UUID | None,
 ) -> Memory:
     masked = await redact_for_storage(content) or ""
+    if user_id is not None:
+        existing = await session.scalar(
+            select(Memory).where(
+                Memory.tenant_id == tenant_id, Memory.user_id == user_id, Memory.kind == "user",
+                Memory.content == masked, _unexpired(),
+            ).order_by(Memory.created_at.desc(), Memory.id.desc()).limit(1),
+        )
+        if existing is not None:
+            return existing
     memory = Memory(
         tenant_id=tenant_id, user_id=user_id, content=masked,
         kind="user" if user_id is not None else "example",
@@ -66,14 +76,21 @@ async def log_change(
     )
 
 
+def _unexpired() -> ColumnElement[bool]:
+    return or_(Memory.expires_at.is_(None), Memory.expires_at > datetime.now(UTC))
+
+
 def memory_query(
     tenant_id: UUID, *, kind: MemoryKind | None = None, user_id: UUID | None = None,
+    include_expired: bool = False,
 ) -> Select[Memory, str]:
     query = (
         select(Memory, User.username)
         .outerjoin(User, (User.id == Memory.user_id) & (User.tenant_id == Memory.tenant_id))
         .where(Memory.tenant_id == tenant_id)
     )
+    if not include_expired:
+        query = query.where(_unexpired())
     if kind:
         query = query.where(Memory.kind == kind)
     if user_id:
@@ -82,7 +99,10 @@ def memory_query(
 
 
 def response(memory: Memory, username: str | None) -> MemoryResponse:
-    return MemoryResponse.model_validate({**vars(memory), "username": username})
+    expired = memory.expires_at is not None and memory.expires_at <= datetime.now(UTC)
+    return MemoryResponse.model_validate({
+        **vars(memory), "username": username, "expired": expired,
+    })
 
 
 async def delete_memory(

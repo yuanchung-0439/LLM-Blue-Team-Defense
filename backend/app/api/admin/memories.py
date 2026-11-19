@@ -23,8 +23,12 @@ async def list_memories(
     user_id: UUID | Literal[""] | None = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     cursor: UUID | Literal[""] | None = None,
+    include_expired: bool = False,
 ) -> MemoryPage:
-    query = service.memory_query(actor.tenant_id, kind=kind or None, user_id=user_id or None)
+    query = service.memory_query(
+        actor.tenant_id, kind=kind or None, user_id=user_id or None,
+        include_expired=include_expired,
+    )
     if cursor:
         previous = await session.scalar(select(Memory).where(
             Memory.tenant_id == actor.tenant_id, Memory.id == cursor,
