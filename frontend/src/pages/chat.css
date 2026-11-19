@@ -132,3 +132,12 @@
   .chat-conversations li { flex: 0 0 auto; max-width: 12rem; }
   .chat-thread { height: 62dvh; min-height: 16rem; }
 }
+
+.chat-memories {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--bt-border);
+}
+
+.chat-memory-list { display: grid; gap: .75rem; margin-top: .75rem; }
+.chat-memory-list li { display: grid; justify-items: start; gap: .45rem; overflow-wrap: anywhere; }

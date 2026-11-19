@@ -1,6 +1,6 @@
 import { BarChart3, CircleCheck, CircleDashed, CircleX, Plus, X } from "lucide-react"
 import { useEffect, useState, type FormEvent } from "react"
-import { Link } from "react-router-dom"
+import { Link, useSearchParams } from "react-router-dom"
 
 import { apiClient } from "@/api/client"
 import { PageHeader } from "@/components/layout/PageHeader"
@@ -30,10 +30,12 @@ interface Run {
 }
 
 export function Eval() {
+  const [params] = useSearchParams()
+  const datasetId = params.get("dataset")
   const [datasets, setDatasets] = useState<Dataset[]>([])
   const [runs, setRuns] = useState<Run[]>([])
-  const [drawer, setDrawer] = useState(false)
-  const [selected, setSelected] = useState<string[]>([])
+  const [drawer, setDrawer] = useState(Boolean(datasetId))
+  const [selected, setSelected] = useState<string[]>(datasetId ? [datasetId] : [])
   const [name, setName] = useState("")
   const [policyVersion, setPolicyVersion] = useState("")
   const [model, setModel] = useState("ollama/breeze2:8b")
@@ -66,11 +68,12 @@ export function Eval() {
 
   async function submit(event: FormEvent) {
     event.preventDefault()
-    if (!selected.length) { setError("請至少選擇一個資料集。"); return }
+    const datasetIds = datasets.filter(({ id }) => selected.includes(id)).map(({ id }) => id)
+    if (!datasetIds.length) { setError("請至少選擇一個資料集。"); return }
     try {
       const response = await apiClient.post<Run>("/api/v1/eval/runs", {
         name,
-        dataset_ids: selected,
+        dataset_ids: datasetIds,
         policy_version_id: policyVersion || null,
         target_model: model,
         disabled_guards: disabled.split(",").map((item) => item.trim()).filter(Boolean),

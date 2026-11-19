@@ -65,6 +65,15 @@ describe("Eval", () => {
     }))
   })
 
+  it("評測連結會開啟表單並預選資料集", async () => {
+    vi.mocked(apiClient.get).mockImplementation(async (url: string) => ({
+      data: url.endsWith("/datasets") ? [dataset] : [],
+    }))
+    render(<MemoryRouter initialEntries={["/eval?dataset=dataset-1"]}><Eval /></MemoryRouter>)
+
+    expect(await screen.findByRole("checkbox", { name: /規則回歸集/ })).toBeChecked()
+  })
+
   it("評測列表端點不可用時仍可選擇資料集", async () => {
     vi.mocked(apiClient.get).mockImplementation(async (url: string) => {
       if (url.endsWith("/datasets")) return { data: [dataset] }

@@ -9,6 +9,7 @@ import {
   KeyRound,
   LogOut,
   MessageSquareText,
+  RefreshCcw,
   ScanSearch,
   Settings,
   ShieldCheck,
@@ -61,6 +62,7 @@ const sections: { label: string; items: NavItem[] }[] = [
   {
     label: "評測",
     items: [
+      { label: "資料飛輪", path: "/flywheel", icon: RefreshCcw, roles: ["analyst", "admin"] },
       { label: "評測中心", path: "/eval", icon: Beaker, roles: ["analyst", "admin"] },
       { label: "系統設定", path: "/settings", icon: Settings, roles: ["admin"] },
       { label: "API 金鑰", path: "/api-keys", icon: KeyRound, roles: ["admin"] },
