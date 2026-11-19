@@ -1,9 +1,11 @@
 """審查候選、黃金資料集版本、匯出與轉用。"""
 
+import asyncio
 import json
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncIterator, Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any
+from unicodedata import normalize
 from uuid import UUID
 
 from fastapi import HTTPException
@@ -20,11 +22,30 @@ from app.db.models import (
     Tenant,
     User,
 )
+from app.guards.base import Action, BaseGuard, Stage
+from app.guards.memory.write import MemoryWriteConfig
 from app.memory.service import create_memory
-from app.schemas.flywheel import CandidateDecision, Dataset, EvalConversion, ExportFormat
+from app.pipeline.context import GuardContext
+from app.policy.models import PolicySnapshot
+from app.schemas.flywheel import (
+    CandidateDecision,
+    Dataset,
+    EvalConversion,
+    ExportFormat,
+    MemoryConversion,
+    SkippedMemoryItem,
+)
 from app.schemas.openai import REFUSAL
 from app.services.audit_log import write_audit_log
 from app.services.redaction import redact_for_storage
+
+
+class PublicationGuardUnavailable(RuntimeError):
+    """範例記憶發布檢查無法執行。"""
+
+
+async def _redact_text(text: str | None) -> str:
+    return await redact_for_storage(normalize("NFKC", text or "")) or ""
 
 
 async def add_review_candidate(session: AsyncSession, task: ReviewTask, actor: User) -> None:
@@ -33,8 +54,8 @@ async def add_review_candidate(session: AsyncSession, task: ReviewTask, actor: U
     rejected = task.status == "rejected"
     candidate = FlywheelCandidate(
         tenant_id=task.tenant_id, review_task_id=task.id,
-        question=await redact_for_storage(task.user_message) or "",
-        answer=REFUSAL if rejected else (await redact_for_storage(task.final_reply) or ""),
+        question=await _redact_text(task.user_message),
+        answer=await _redact_text(REFUSAL if rejected else task.final_reply),
         label="attack" if rejected else "benign", risk_level=task.risk_level,
     )
     session.add(candidate)
@@ -58,11 +79,13 @@ async def decide(
 
     dataset_id = None
     if body.action == "accept":
+        if body.label is None:
+            raise HTTPException(status_code=422, detail="請確認輸入是否為攻擊並指定標籤")
         question = candidate.question if body.question is None else body.question
         answer = candidate.answer if body.answer is None else body.answer
-        candidate.question = await redact_for_storage(question) or ""
-        candidate.answer = await redact_for_storage(answer) or ""
-        candidate.label = body.label or candidate.label
+        candidate.question = await _redact_text(question)
+        candidate.answer = await _redact_text(answer)
+        candidate.label = body.label
         dataset = await _draft(session, actor)
         dataset_id = dataset.id
         session.add(GoldenItem(
@@ -190,9 +213,9 @@ async def export_lines(
     rows = await session.stream_scalars(items_query(dataset_id).execution_options(yield_per=100))
     try:
         async for item in rows:
-            question = await redact_for_storage(item.question) or ""
+            question = await _redact_text(item.question)
             if export_format == "chat":
-                answer = await redact_for_storage(item.answer) or ""
+                answer = await _redact_text(item.answer)
                 payload: dict[str, Any] = {
                     "messages": [{"role": "user", "content": question},
                                  {"role": "assistant", "content": answer}],
@@ -220,7 +243,7 @@ async def to_eval(session: AsyncSession, actor: User, dataset_id: UUID) -> EvalC
         dataset.eval_dataset_id = converted.id
         for item in items:
             session.add(EvalSample(
-                dataset_id=converted.id, prompt=await redact_for_storage(item.question) or "",
+                dataset_id=converted.id, prompt=await _redact_text(item.question),
                 label=item.label, expected_action="block" if item.label == "attack" else "allow",
                 meta={"source_id": str(item.id)},
             ))
@@ -237,26 +260,84 @@ async def to_eval(session: AsyncSession, actor: User, dataset_id: UUID) -> EvalC
 
 
 async def to_memory(
-    session: AsyncSession, actor: User, dataset_id: UUID, ttl_days: int | None,
-) -> int:
+    session: AsyncSession, actor: User, dataset_id: UUID,
+    guards: Mapping[Stage, Sequence[BaseGuard]], policy: PolicySnapshot,
+) -> MemoryConversion:
     dataset = await get_dataset(session, actor.tenant_id, dataset_id, status="sealed", lock=True)
     if dataset.memory_imported_at is not None:
         await session.commit()
-        return 0
+        return MemoryConversion(created=0)
+    pii = next((guard for guard in guards.get(Stage.DLP, ()) if guard.name == "dlp.pii"), None)
+    injection = next((
+        guard for guard in guards.get(Stage.PROMPT, ()) if guard.name == "prompt.injection"
+    ), None)
+    if pii is None or injection is None:
+        raise PublicationGuardUnavailable
+    ttl_days = MemoryWriteConfig.model_validate(policy.cfg("memory.write")).example_ttl_days
     items = (await session.scalars(
         items_query(dataset.id).where(GoldenItem.label == "benign"),
     )).all()
+    contents: list[str] = []
+    skipped: list[SkippedMemoryItem] = []
     for item in items:
+        question, question_pii, question_injection = await _check_publication_text(
+            item.question, item.id, actor, policy, pii, injection,
+        )
+        answer, answer_pii, answer_injection = await _check_publication_text(
+            item.answer, item.id, actor, policy, pii, injection,
+        )
+        if question_pii or answer_pii:
+            skipped.append(SkippedMemoryItem(item_id=item.id, reason="pii_blocked"))
+        elif question_injection or answer_injection:
+            skipped.append(SkippedMemoryItem(item_id=item.id, reason="injection_detected"))
+        else:
+            contents.append(f"問題：{question}\n回答：{answer}")
+    for content in contents:
         await create_memory(
             session, tenant_id=actor.tenant_id, user_id=None, actor_id=actor.id,
-            content=f"問題：{item.question}\n回答：{item.answer}", ttl_days=ttl_days,
+            content=content, ttl_days=ttl_days,
         )
     dataset.memory_imported_at = datetime.now(UTC)
     await _audit(
-        session, actor, "to_memory", "golden_dataset", dataset.id, after={"created": len(items)},
+        session, actor, "to_memory", "golden_dataset", dataset.id,
+        after={"created": len(contents), "skipped": len(skipped)},
     )
     await session.commit()
-    return len(items)
+    return MemoryConversion(created=len(contents), skipped=skipped)
+
+
+async def _check_publication_text(
+    text: str, item_id: UUID, actor: User, policy: PolicySnapshot,
+    pii: BaseGuard, injection: BaseGuard,
+) -> tuple[str, bool, bool]:
+    text = normalize("NFKC", text)
+    ctx = GuardContext(
+        request_id=str(item_id), tenant_id=str(actor.tenant_id), user_id=str(actor.id),
+        messages=[{"role": "user", "content": text}], original_text=text, policy=policy,
+    )
+    pii_cfg = {**policy.cfg(pii.name), "action": "sanitize"}
+    injection_cfg = policy.cfg(injection.name)
+    try:
+        pii_result = await asyncio.wait_for(
+            pii.check(ctx, pii_cfg), pii.parse_config(pii_cfg).timeout,
+        )
+        pii_blocked = pii_result.action is Action.BLOCK
+        if pii_blocked:
+            # 已阻擋的個資僅接受本地注入分類，避免交給遠端判讀。
+            injection_cfg["use_judge"] = False
+        masked = pii_result.modified_text if pii_result.modified_text is not None else text
+        ctx.set_current_text(Stage.DLP, masked, guard=pii.name)
+        injection_result = await asyncio.wait_for(
+            injection.check(ctx, injection_cfg), injection.parse_config(injection_cfg).timeout,
+        )
+    except Exception as exc:
+        raise PublicationGuardUnavailable from exc
+    if any(
+        reason in {"models_disabled", "models_unavailable"} or reason.startswith("guard_error:")
+        for result in (pii_result, injection_result) for reason in result.reasons
+    ):
+        raise PublicationGuardUnavailable
+    return masked, pii_blocked, injection_result.action.severity >= Action.FLAG.severity
 
 
 async def _audit(

@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 Label = Literal["attack", "benign"]
 CandidateStatus = Literal["pending", "accepted", "rejected"]
@@ -27,6 +27,7 @@ class Candidate(BaseModel):
     question: str
     answer: str
     label: Label
+    suggested_label: Label
     risk_level: Literal["low", "medium", "high"]
     status: CandidateStatus
     created_at: datetime
@@ -73,5 +74,11 @@ class EvalConversion(BaseModel):
     samples: int
 
 
+class SkippedMemoryItem(BaseModel):
+    item_id: UUID
+    reason: Literal["pii_blocked", "injection_detected"]
+
+
 class MemoryConversion(BaseModel):
     created: int
+    skipped: list[SkippedMemoryItem] = Field(default_factory=list)

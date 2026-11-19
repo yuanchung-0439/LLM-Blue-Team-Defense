@@ -9,9 +9,9 @@ from sqlalchemy import func, select, tuple_
 
 from app.api.gateway import active_policy
 from app.core.deps import Session, require_role
-from app.db.models import FlywheelCandidate, GoldenDataset, User
+from app.db.models import FlywheelCandidate, GoldenDataset, ReviewTask, User
 from app.flywheel import service
-from app.guards.memory.write import MemoryWriteConfig
+from app.guards.base import BaseGuard, Stage
 from app.memory.service import MemoryEmbeddingError
 from app.schemas.flywheel import (
     Candidate,
@@ -28,6 +28,13 @@ from app.schemas.flywheel import (
 
 router = APIRouter(prefix="/api/v1/flywheel", tags=["flywheel"])
 Operator = Annotated[User, Depends(require_role("admin", "analyst"))]
+Admin = Annotated[User, Depends(require_role("admin"))]
+
+
+def _candidate_response(candidate: FlywheelCandidate, review_status: str | None) -> Candidate:
+    return Candidate.model_validate({
+        **vars(candidate), "suggested_label": "attack" if review_status == "rejected" else "benign",
+    })
 
 
 @router.get("/candidates")
@@ -39,7 +46,7 @@ async def list_candidates(
     cursor: UUID | Literal[""] | None = None,
 ) -> CandidatePage:
     tenant = FlywheelCandidate.tenant_id == actor.tenant_id
-    query = select(FlywheelCandidate).where(tenant)
+    query = select(FlywheelCandidate, ReviewTask.status).join(ReviewTask).where(tenant)
     if status:
         query = query.where(FlywheelCandidate.status == status)
     if cursor:
@@ -52,7 +59,7 @@ async def list_candidates(
             tuple_(FlywheelCandidate.created_at, FlywheelCandidate.id)
             < (previous.created_at, cursor),
         )
-    rows = (await session.scalars(query.order_by(
+    rows = (await session.execute(query.order_by(
         FlywheelCandidate.created_at.desc(), FlywheelCandidate.id.desc(),
     ).limit(limit + 1))).all()
     counts = await session.execute(
@@ -60,8 +67,8 @@ async def list_candidates(
         .group_by(FlywheelCandidate.status),
     )
     return CandidatePage(
-        items=[Candidate.model_validate(row) for row in rows[:limit]],
-        next_cursor=str(rows[limit - 1].id) if len(rows) > limit else None,
+        items=[_candidate_response(*row) for row in rows[:limit]],
+        next_cursor=str(rows[limit - 1][0].id) if len(rows) > limit else None,
         counts=CandidateCounts.model_validate({status: count for status, count in counts}),
     )
 
@@ -70,7 +77,11 @@ async def list_candidates(
 async def decide_candidate(
     candidate_id: UUID, body: CandidateDecision, session: Session, actor: Operator,
 ) -> Candidate:
-    return Candidate.model_validate(await service.decide(session, actor, candidate_id, body))
+    candidate = await service.decide(session, actor, candidate_id, body)
+    review_status = await session.scalar(select(ReviewTask.status).where(
+        ReviewTask.id == candidate.review_task_id,
+    ))
+    return _candidate_response(candidate, review_status)
 
 
 @router.get("/datasets")
@@ -118,13 +129,15 @@ async def to_eval(dataset_id: UUID, session: Session, actor: Operator) -> EvalCo
 
 @router.post("/datasets/{dataset_id}/to-memory")
 async def to_memory(
-    dataset_id: UUID, request: Request, session: Session, actor: Operator,
+    dataset_id: UUID, request: Request, session: Session, actor: Admin,
 ) -> MemoryConversion:
     policy = await active_policy(request, str(actor.tenant_id))
-    config = MemoryWriteConfig.model_validate(policy.cfg("memory.write"))
+    guards: dict[Stage, list[BaseGuard]] = getattr(request.app.state, "guards", {})
     try:
-        created = await service.to_memory(session, actor, dataset_id, config.example_ttl_days)
+        return await service.to_memory(session, actor, dataset_id, guards, policy)
+    except service.PublicationGuardUnavailable as exc:
+        await session.rollback()
+        raise HTTPException(status_code=503, detail="發布檢查暫時無法使用") from exc
     except MemoryEmbeddingError as exc:
         await session.rollback()
         raise HTTPException(status_code=503, detail="記憶向量服務暫時無法使用") from exc
-    return MemoryConversion(created=created)
