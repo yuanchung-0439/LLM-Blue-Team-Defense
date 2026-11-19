@@ -13,6 +13,7 @@ export interface Memory {
   source: "chat" | "flywheel"
   created_at: string
   expires_at: string | null
+  expired: boolean
 }
 
 interface MemoryPage {
@@ -56,10 +57,17 @@ export function useDeleteMemory(scope: "personal" | "tenant") {
   })
 }
 
+type MemorySkipReason = "pii_blocked" | "injection_detected"
+
+interface MemoryConversion {
+  created: number
+  skipped: { item_id: string; reason: MemorySkipReason }[]
+}
+
 export function useConvertToMemory(datasetId: string) {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: async () => (await apiClient.post<{ created: number }>(
+    mutationFn: async () => (await apiClient.post<MemoryConversion>(
       `/api/v1/flywheel/datasets/${encodeURIComponent(datasetId)}/to-memory`,
     )).data,
     onSuccess: () => client.invalidateQueries({ queryKey: adminKey }),

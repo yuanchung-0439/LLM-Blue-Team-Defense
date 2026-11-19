@@ -10,6 +10,7 @@ import { storedRedactions } from "@/components/events/guardResults"
 import { DatasetLabelBadge } from "@/components/flywheel/DatasetLabelBadge"
 import { ConfirmDialog } from "@/components/layout/ConfirmDialog"
 import { WriteDatasetMemories } from "@/components/memory/WriteDatasetMemories"
+import { useAuthStore } from "@/stores/auth"
 
 export function GoldenDatasets({ query }: { query: ReturnType<typeof useGoldenDatasets> }) {
   return (
@@ -106,6 +107,7 @@ function DatasetRows({ dataset }: { dataset: GoldenDataset }) {
 function SealedActions({ dataset }: { dataset: GoldenDataset }) {
   const download = useExportDataset(dataset)
   const convert = useConvertToEval(dataset.id)
+  const isAdmin = useAuthStore((state) => state.user?.role === "admin")
   return (
     <>
       {(["chat", "classifier"] as const).map((format) => (
@@ -124,7 +126,7 @@ function SealedActions({ dataset }: { dataset: GoldenDataset }) {
           前往評測中心（{convert.data.samples} 筆）
         </Link>
       )}
-      <WriteDatasetMemories id={dataset.id} />
+      {isAdmin && <WriteDatasetMemories id={dataset.id} />}
     </>
   )
 }

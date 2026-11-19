@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { Link } from "react-router-dom"
 
-import { useCandidateDecision, useCandidates, type Candidate, type CandidateDecision, type CandidateStatus } from "@/api/flywheel"
+import { useCandidateDecision, useCandidates, type Candidate, type CandidateDecision, type CandidateStatus, type DatasetLabel } from "@/api/flywheel"
 import { RedactedText } from "@/components/chat/RedactedText"
 import { storedRedactions } from "@/components/events/guardResults"
 import { DatasetLabelBadge } from "@/components/flywheel/DatasetLabelBadge"
@@ -108,13 +108,20 @@ function CandidateEditor({ candidate, busy, onDecision }: {
 }) {
   const [question, setQuestion] = useState(candidate.question)
   const [answer, setAnswer] = useState(candidate.answer)
-  const [label, setLabel] = useState(candidate.label)
+  const [label, setLabel] = useState<DatasetLabel | "">("")
+  const [labelRequired, setLabelRequired] = useState(false)
   const pending = candidate.status === "pending"
   const submit = useCallback((action: CandidateDecision["action"]) => {
     if (!pending || busy) return
-    onDecision(action === "accept"
-      ? { action, question, answer, label }
-      : { action, question: null, answer: null, label: null })
+    if (action === "reject") {
+      onDecision({ action, question: null, answer: null, label: null })
+      return
+    }
+    if (!label) {
+      setLabelRequired(true)
+      return
+    }
+    onDecision({ action, question, answer, label })
   }, [answer, busy, label, onDecision, pending, question])
 
   useEffect(() => {
@@ -136,12 +143,18 @@ function CandidateEditor({ candidate, busy, onDecision }: {
         <>
           <label>問題<textarea value={question} disabled={busy} rows={4} onChange={(event) => setQuestion(event.target.value)} /></label>
           <label>回答<textarea value={answer} disabled={busy} rows={5} onChange={(event) => setAnswer(event.target.value)} /></label>
-          <label>標籤<select value={label} disabled={busy} onChange={(event) => setLabel(event.target.value === "attack" ? "attack" : "benign")}>
+          <label>標籤<select value={label} disabled={busy} onChange={(event) => {
+            setLabel(event.target.value as DatasetLabel | "")
+            setLabelRequired(false)
+          }}>
+            <option value="">請選擇</option>
             <option value="attack">attack</option>
             <option value="benign">benign</option>
           </select></label>
+          <small className="flywheel-muted">建議標籤 {candidate.suggested_label}（依審查決定）</small>
+          {labelRequired && <p role="alert">請確認輸入是否為攻擊，再選擇標籤。</p>}
           <div className="flywheel-actions">
-            <button type="button" className="button-primary" disabled={busy} onClick={() => submit("accept")}>收錄 <kbd>A</kbd></button>
+            <button type="button" className="button-primary" disabled={busy || !label} onClick={() => submit("accept")}>收錄 <kbd>A</kbd></button>
             <button type="button" className="button-secondary" disabled={busy} onClick={() => submit("reject")}>剔除 <kbd>X</kbd></button>
           </div>
         </>

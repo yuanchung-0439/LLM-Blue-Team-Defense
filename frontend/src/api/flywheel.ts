@@ -13,6 +13,7 @@ export interface Candidate {
   question: string
   answer: string
   label: DatasetLabel
+  suggested_label: DatasetLabel
   risk_level: RiskLevel
   status: CandidateStatus
   created_at: string

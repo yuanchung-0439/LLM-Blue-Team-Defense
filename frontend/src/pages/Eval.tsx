@@ -105,7 +105,8 @@ export function Eval() {
             <header style={{ display: "flex", justifyContent: "space-between" }}><h2 className="section-title" style={{ margin: 0 }}>建立評測</h2><button type="button" aria-label="關閉建立評測" onClick={() => setDrawer(false)} style={{ border: 0, color: "var(--bt-muted)", background: "transparent" }}><X /></button></header>
             <label>名稱<input value={name} onChange={(event) => setName(event.target.value)} className="eval-input" /></label>
             <fieldset className="card eval-panel"><legend>資料集</legend>{datasets.map((dataset) => <label key={dataset.id} style={{ display: "block", padding: ".35rem 0" }}><input type="checkbox" aria-label={`${dataset.name} · ${dataset.sample_count} 筆`} checked={selected.includes(dataset.id)} onChange={() => setSelected((current) => current.includes(dataset.id) ? current.filter((id) => id !== dataset.id) : [...current, dataset.id])} /> {dataset.name} · {dataset.sample_count} 筆</label>)}</fieldset>
-            <label>策略版本 ID<input value={policyVersion} onChange={(event) => setPolicyVersion(event.target.value)} placeholder="空白使用目前啟用版本" className="eval-input" /></label>
+            <label>策略版本 ID<input value={policyVersion} onChange={(event) => setPolicyVersion(event.target.value)} placeholder="選填" className="eval-input" /></label>
+            <p>策略版本留白時，建立時固定為當時啟用的策略版本。評測只涵蓋輸入層與輸出層（不含 ⑦ Memory 與審查流程）。</p>
             <label>目標模型<input required value={model} onChange={(event) => setModel(event.target.value)} className="eval-input" /></label>
             <label>停用 Guard<input value={disabled} onChange={(event) => setDisabled(event.target.value)} placeholder="以逗號分隔" className="eval-input" /></label>
             <button type="submit" className="button-primary">開始評測</button>
