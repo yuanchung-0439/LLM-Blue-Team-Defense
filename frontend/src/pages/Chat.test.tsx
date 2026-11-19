@@ -1,7 +1,9 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import { MemoryRouter } from "react-router-dom"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import { apiClient } from "@/api/client"
 import { streamChat } from "@/api/chatStream"
 import { useSystemInfo } from "@/api/hooks"
 import type { GuardSummary } from "@/api/types"
@@ -10,6 +12,10 @@ import { useSSE } from "@/hooks/useSSE"
 import { useAuthStore } from "@/stores/auth"
 import { useChatStore } from "@/stores/chat"
 
+vi.mock("@/api/client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/api/client")>()),
+  apiClient: { get: vi.fn(), delete: vi.fn() },
+}))
 vi.mock("@/api/chatStream", () => ({ streamChat: vi.fn() }))
 vi.mock("@/api/hooks", () => ({ useSystemInfo: vi.fn() }))
 
@@ -26,7 +32,8 @@ const summary: GuardSummary = {
 const storageKey = "bt-chat-v2:1"
 
 function renderPage() {
-  return render(<MemoryRouter><Chat /></MemoryRouter>)
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return render(<QueryClientProvider client={client}><MemoryRouter><Chat /></MemoryRouter></QueryClientProvider>)
 }
 
 function send(text: string) {
@@ -265,5 +272,42 @@ describe("人工審查", () => {
     expect(await within(reply).findByLabelText("FLAG 決策")).toBeInTheDocument()
     expect(within(reply).getByText("沿用審查結果")).toBeInTheDocument()
     expect(useSSE).not.toHaveBeenCalled()
+  })
+})
+
+describe("聊天記憶", () => {
+  it("在各則回覆顯示寫入及召回結果", async () => {
+    vi.mocked(streamChat).mockImplementationOnce(async (_body, handlers) => {
+      handlers.onGuard({ ...summary, memory: { saved: true, memory_id: "memory-one", reason: null, recalled: 2 } })
+      handlers.onDelta("已確認")
+      handlers.onDone(summary)
+    }).mockImplementationOnce(async (_body, handlers) => {
+      handlers.onDelta("本次回覆")
+      handlers.onDone({ ...summary, memory: { saved: false, memory_id: null, reason: "內容不符策略", recalled: 0 } })
+    })
+    renderPage()
+    send("請記住門診偏好")
+    expect(await screen.findByText("已記住")).toBeInTheDocument()
+    expect(screen.getByText("參考了 2 筆記憶")).toBeInTheDocument()
+    send("請記住此內容")
+    expect(await screen.findByText("未記住：內容不符策略")).toBeInTheDocument()
+    expect(screen.getAllByText(/參考了/)).toHaveLength(1)
+  })
+
+  it("展開後只讀取與刪除自己的記憶", async () => {
+    vi.mocked(apiClient.get).mockResolvedValueOnce({ data: [{
+      id: "own", kind: "user", user_id: "1", username: "staff", content: "門診偏好",
+      source: "chat", created_at: "2026-10-01T00:00:00Z", expires_at: null,
+    }] }).mockResolvedValue({ data: [] })
+    vi.mocked(apiClient.delete).mockResolvedValue({ data: undefined })
+    renderPage()
+    expect(apiClient.get).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole("button", { name: "我的記憶" }))
+    expect(await screen.findByText("門診偏好")).toBeInTheDocument()
+    expect(apiClient.get).toHaveBeenCalledWith("/v1/memories", expect.any(Object))
+    fireEvent.click(screen.getByRole("button", { name: "刪除記憶" }))
+    fireEvent.click(within(screen.getByRole("dialog", { name: "刪除記憶" })).getByRole("button", { name: "確認刪除" }))
+    expect(await screen.findByText("目前沒有個人記憶")).toBeInTheDocument()
+    expect(apiClient.delete).toHaveBeenCalledWith("/v1/memories/own")
   })
 })

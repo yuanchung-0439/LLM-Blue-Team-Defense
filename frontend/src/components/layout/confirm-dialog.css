@@ -1,0 +1,13 @@
+.confirm-dialog {
+  position: fixed;
+  inset: 0;
+  width: min(30rem, calc(100% - 2rem));
+  height: fit-content;
+  margin: auto;
+  padding: 1.25rem;
+  background: var(--bt-surface-raised);
+}
+
+.confirm-dialog::backdrop { background: rgb(4 13 26 / 76%); }
+.confirm-dialog p { margin: .8rem 0; }
+.confirm-dialog-actions { display: flex; justify-content: flex-end; gap: .6rem; }
