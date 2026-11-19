@@ -50,7 +50,8 @@
 .flywheel-table { width: 100%; border-collapse: collapse; }
 .flywheel-table :is(th, td) { padding: .65rem; border-bottom: 1px solid var(--bt-border); text-align: start; vertical-align: top; }
 .flywheel-table thead { color: var(--bt-muted); white-space: nowrap; }
-.flywheel-table time { display: block; min-width: 7rem; }
+.flywheel-table time { display: block; white-space: nowrap; }
+.flywheel-table td:nth-child(-n+5) { white-space: nowrap; }
 .flywheel-table .flywheel-actions { min-width: 9rem; }
 .flywheel-table td:has(> .redacted-text) { min-width: 12rem; overflow-wrap: anywhere; }
 
