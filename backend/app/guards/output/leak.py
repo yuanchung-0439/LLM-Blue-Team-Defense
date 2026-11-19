@@ -45,9 +45,9 @@ class LeakGuard(BaseGuard):
                     }
                 ],
             )
-        if not ctx.system_prompt:
+        if not ctx.protected_prompt:
             return self.result(Action.ALLOW)
-        score = char_ngram_jaccard(ctx.system_prompt, output)
+        score = char_ngram_jaccard(ctx.protected_prompt, output)
         if score <= config.threshold:
             return self.result(Action.ALLOW, score=score)
         return self.result(
