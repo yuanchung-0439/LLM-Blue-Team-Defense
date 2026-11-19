@@ -76,6 +76,10 @@ class MemoryWriteGuard(BaseGuard):
                 return self._skipped("embedding_unavailable")
             await session.commit()
             memory_id = str(memory.id)
+        ctx.system_prompt += (
+            "\n\n使用者這則訊息要求記住的內容已由系統保存。"
+            "請簡短確認已記下，不要另外索取姓名、聯絡方式等資料。"
+        )
         return self.result(Action.ALLOW, findings=[{"saved": True, "memory_id": memory_id}])
 
     def _skipped(self, reason: str) -> GuardResult:

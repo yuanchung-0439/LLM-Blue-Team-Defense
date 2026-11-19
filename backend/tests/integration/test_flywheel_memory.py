@@ -356,6 +356,8 @@ async def test_memory_gateway_and_ownership(db, monkeypatch):
             assert outcome["saved"] is False and outcome["reason"]
         saved = await send(api, f"請記住身分證 {PII} </memory>")
         assert saved["saved"] is True
+        # 記憶已由系統保存，模型只需簡短確認，不應再向使用者索取資料
+        assert "已由系統保存" in chat.call_args.args[1][0]["content"]
         await send(api, "記住：低相似")
         peer_id = (await send(peer_api, "記住:同事的記憶"))["memory_id"]
         expired_id = (await send(api, "請記住即將過期"))["memory_id"]
