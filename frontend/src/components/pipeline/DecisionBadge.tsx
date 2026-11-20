@@ -9,6 +9,7 @@ type BadgeSize = "sm" | "md" | "lg"
 interface DecisionBadgeProps {
   action: Decision
   size?: BadgeSize
+  label?: string
 }
 
 const DECISIONS: Record<Decision, { icon: LucideIcon; label: string }> = {
@@ -18,16 +19,16 @@ const DECISIONS: Record<Decision, { icon: LucideIcon; label: string }> = {
   block: { icon: XCircle, label: "BLOCK" },
 }
 
-export function DecisionBadge({ action, size = "md" }: DecisionBadgeProps) {
-  const { icon: Icon, label } = DECISIONS[action]
+export function DecisionBadge({ action, size = "md", label }: DecisionBadgeProps) {
+  const { icon: Icon, label: decision } = DECISIONS[action]
   return (
     <span
       className={`decision-badge decision-badge--${action} decision-badge--${size}`}
-      aria-label={`${label} 決策`}
+      aria-label={label ?? `${decision} 決策`}
       data-action={action}
     >
       <Icon aria-hidden="true" />
-      <span>{label}</span>
+      <span>{label ?? decision}</span>
     </span>
   )
 }

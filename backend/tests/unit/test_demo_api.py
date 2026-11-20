@@ -5,6 +5,7 @@ from __future__ import annotations
 import random
 from types import SimpleNamespace
 from typing import Any
+from uuid import uuid4
 
 import pytest
 
@@ -30,12 +31,16 @@ class CaptureSession:
         self.statements.append(statement)
         return SimpleNamespace(rowcount=2)
 
+    async def scalars(self, statement: object) -> SimpleNamespace:
+        self.statements.append(statement)
+        return SimpleNamespace(all=list)
+
 
 @pytest.mark.asyncio
-async def test_reset_only_deletes_event_data_and_updates_users() -> None:
+async def test_reset_deletes_demo_data_and_updates_users() -> None:
     session = CaptureSession()
 
-    counts = await _clear_demo_data(session)
+    counts = await _clear_demo_data(session, uuid4(), uuid4())
 
     deleted = {
         statement.table.name
@@ -47,9 +52,16 @@ async def test_reset_only_deletes_event_data_and_updates_users() -> None:
         for statement in session.statements
         if statement.__class__.__name__ == "Update"
     }
-    assert deleted == {"reviews", "review_tasks", "security_events", "guard_results", "requests"}
+    assert deleted == {
+        "flywheel_candidates", "golden_datasets", "golden_items", "memories",
+        "reviews", "review_tasks", "security_events", "guard_results", "requests",
+    }
     assert updated == {"users"}
     assert counts == {
+        "flywheel_candidates": 2,
+        "golden_datasets": 2,
+        "golden_items": 2,
+        "memories": 0,
         "reviews": 2,
         "review_tasks": 2,
         "security_events": 2,

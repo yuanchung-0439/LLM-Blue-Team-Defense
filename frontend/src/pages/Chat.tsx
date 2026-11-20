@@ -1,12 +1,15 @@
+import { useQueryClient } from "@tanstack/react-query"
 import { ArrowUp, LoaderCircle, Plus, ShieldCheck, Trash2, X } from "lucide-react"
 import { type FormEvent, useEffect, useRef, useState } from "react"
 import { Link } from "react-router-dom"
 
 import { streamChat, type ChatRequestBody } from "@/api/chatStream"
 import { useSystemInfo } from "@/api/hooks"
+import { MEMORIES_KEY } from "@/api/memories"
 import type { GuardSummary, UserReview } from "@/api/types"
 import { PageHeader } from "@/components/layout/PageHeader"
 import { RedactedText } from "@/components/chat/RedactedText"
+import { PersonalMemories } from "@/components/memory/PersonalMemories"
 import { DecisionBadge } from "@/components/pipeline/DecisionBadge"
 import { useSSE } from "@/hooks/useSSE"
 import { useAuthStore } from "@/stores/auth"
@@ -83,6 +86,7 @@ function ChatBubble({
 }) {
   const label = message.role === "user" ? "使用者" : "助理"
   const text = message.displayText ?? message.text
+  const memory = message.role === "assistant" ? message.guard?.memory : undefined
   return (
     <article className={`chat-message chat-message--${message.role} chat-message--${message.status}`} aria-label={label}>
       {message.status === "checking" && (
@@ -105,6 +109,9 @@ function ChatBubble({
           {message.reviewStatus && <span>{REVIEW_RESULT[message.reviewStatus]}</span>}
         </div>
       )}
+      {memory?.saved && <small className="chat-message-status">已記住</small>}
+      {memory && !memory.saved && memory.reason && <small className="chat-message-status">未記住：{memory.reason}</small>}
+      {memory && memory.recalled > 0 && <small className="chat-message-status">參考了 {memory.recalled} 筆記憶</small>}
       {message.guard?.reused_review_id && message.reviewStatus !== "reused" && (
         <div className="chat-message-status">沿用審查結果</div>
       )}
@@ -154,6 +161,7 @@ function ProtectionPanel({ guard, canViewEvents }: { guard?: GuardSummary; canVi
 }
 
 export default function Chat() {
+  const client = useQueryClient()
   const role = useAuthStore((state) => state.user?.role)
   const canViewEvents = role === "admin" || role === "analyst"
   const systemInfo = useSystemInfo(canViewEvents)
@@ -213,9 +221,13 @@ export default function Chat() {
     }
 
     function applyGuard(summary: GuardSummary) {
+      if (summary.memory?.saved && !guard?.memory?.saved) {
+        void client.invalidateQueries({ queryKey: MEMORIES_KEY })
+      }
       guard = {
         ...summary,
         decision: blocked ? "block" : summary.decision,
+        memory: summary.memory ?? guard?.memory,
         redacted_input: summary.redacted_input ?? guard?.redacted_input,
         redactions: summary.redacted_input == null && guard ? guard.redactions : summary.redactions,
       }
@@ -381,6 +393,7 @@ export default function Chat() {
         <aside className="card chat-protection" aria-label="本次防護">
           <h2 className="section-title">本次防護</h2>
           <ProtectionPanel guard={latestReply?.guard} canViewEvents={canViewEvents} />
+          <PersonalMemories />
         </aside>
       </div>
       <dialog className="card chat-protection chat-drawer" aria-labelledby="chat-drawer-title" ref={drawer} onClose={() => setDrawerOpen(false)}>
@@ -388,7 +401,12 @@ export default function Chat() {
           <h2 className="section-title" id="chat-drawer-title">本次防護</h2>
           <button type="button" aria-label="關閉本次防護" onClick={() => drawer.current?.close()}><X aria-hidden="true" /></button>
         </div>
-        {drawerOpen && <ProtectionPanel guard={latestReply?.guard} canViewEvents={canViewEvents} />}
+        {drawerOpen && (
+          <>
+            <ProtectionPanel guard={latestReply?.guard} canViewEvents={canViewEvents} />
+            <PersonalMemories />
+          </>
+        )}
       </dialog>
     </section>
   )

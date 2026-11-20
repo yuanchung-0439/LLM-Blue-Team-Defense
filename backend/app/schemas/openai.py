@@ -5,11 +5,13 @@ from __future__ import annotations
 import time
 from difflib import Match, SequenceMatcher
 from typing import TYPE_CHECKING, Any, Literal
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.guards.base import Action, Stage
 from app.review.types import RiskLevel
+from app.schemas.memory import MemorySummary
 
 if TYPE_CHECKING:
     from app.pipeline.context import GuardContext
@@ -112,6 +114,7 @@ class GuardSummary(BaseModel):
     pending_review: bool | None = None
     review_task_id: str | None = None
     reused_review_id: str | None = None
+    memory: MemorySummary | None = None
 
 
 class ChatResponse(OpenAIModel):
@@ -222,7 +225,28 @@ def summarize_guard_context(
         latency_ms=GuardLatency(guards=guard_ms, total=guard_ms),
         redacted_input=redacted_input,
         redactions=redactions,
+        memory=_memory_summary(ctx),
     )
+
+
+
+def _memory_summary(ctx: GuardContext) -> MemorySummary | None:
+    results = [result for result in ctx.results if result.stage is Stage.MEMORY]
+    if not results:
+        return None
+    summary = MemorySummary()
+    for result in results:
+        finding = result.findings[0] if result.findings else {}
+        if result.guard == "memory.write":
+            summary.saved = finding.get("saved", False)
+            summary.memory_id = UUID(finding["memory_id"]) if summary.saved else None
+        if result.guard == "memory.recall":
+            summary.recalled = finding.get("recalled", 0)
+        if result.reasons and (result.guard == "memory.write" or summary.reason is None):
+            summary.reason = result.reasons[0]
+    if summary.saved:
+        summary.reason = None
+    return summary
 
 
 def _input_redactions(ctx: GuardContext) -> list[RedactionSpan]:

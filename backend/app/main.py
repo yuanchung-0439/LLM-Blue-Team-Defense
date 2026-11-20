@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from redis.asyncio import Redis
 
-from app.api import gateway, user_reviews
+from app.api import gateway, user_memories, user_reviews
 from app.api.admin import (
     api_keys,
     auth,
@@ -13,6 +13,8 @@ from app.api.admin import (
     demo,
     dictionaries,
     events,
+    flywheel,
+    memories,
     playground,
     policies,
     reviews,
@@ -55,10 +57,11 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
-    expose_headers=["X-Request-ID", "Retry-After"],
+    expose_headers=["X-Request-ID", "Retry-After", "Content-Disposition"],
 )
 app.include_router(gateway.router)
 app.include_router(user_reviews.router)
+app.include_router(user_memories.router)
 for admin_router in (
     auth.router,
     api_keys.router,
@@ -66,6 +69,8 @@ for admin_router in (
     events.router,
     dashboard.router,
     eval_api.router,
+    flywheel.router,
+    memories.router,
     playground.router,
     stream.router,
     system.router,

@@ -117,8 +117,7 @@
 <text x="1064" y="534" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="15" font-weight="700" fill="#6f93ad" text-anchor="start">規劃中</text>
 <text x="1056" y="560" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#9cc3dc" text-anchor="start">④ Retrieval：文件信任、間接注入</text>
 <text x="1056" y="580" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#9cc3dc" text-anchor="start">⑤ Tool：工具白名單、人工確認</text>
-<text x="1056" y="600" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#9cc3dc" text-anchor="start">⑦ Memory：使用者隔離、過期</text>
-<text x="1056" y="620" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#9cc3dc" text-anchor="start">（已完成設計，尚未實作）</text>
+<text x="1056" y="600" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#9cc3dc" text-anchor="start">（已完成設計，尚未實作）</text>
 <rect x="272" y="690" width="346" height="112" rx="12" fill="url(#card)" stroke="#4c3a86" stroke-width="1.4"/>
 <rect x="286" y="703" width="3" height="16" rx="1.5" fill="#a78bfa"/>
 <text x="296" y="716" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="15" font-weight="700" fill="#a78bfa" text-anchor="start">PostgreSQL 16 + pgvector</text>
@@ -142,11 +141,9 @@
 <text x="46" y="908" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#9cc3dc" text-anchor="start">管理員放行、修改或拒答，結果即時生效</text>
 <text x="46" y="928" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#9cc3dc" text-anchor="start">同類問題沿用審查結果，降低重複審查</text>
 <text x="46" y="948" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#9cc3dc" text-anchor="start">審查佇列支援鍵盤快速判定</text>
-<rect x="520" y="836" width="730" height="150" rx="12" fill="url(#card)" stroke="#6b5418" stroke-width="1.4" stroke-dasharray="6 5"/>
+<rect x="520" y="836" width="730" height="150" rx="12" fill="url(#card)" stroke="#7a5c14" stroke-width="1.4" filter="url(#glow)"/>
 <rect x="534" y="849" width="3" height="16" rx="1.5" fill="#fbbf24"/>
-<text x="544" y="862" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="15" font-weight="700" fill="#fbbf24" text-anchor="start">資料飛輪</text>
-<rect x="1182" y="847" width="56" height="20" rx="10" fill="#0b2a3f" stroke="#2b6f93" stroke-width="1"/>
-<text x="1210.0" y="861" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="11" font-weight="600" fill="#9cc3dc" text-anchor="middle">規劃中</text>
+<text x="544" y="862" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="15" font-weight="700" fill="#fbbf24" text-anchor="start">資料飛輪與 ⑦ Memory</text>
 <rect x="540" y="876" width="150" height="92" rx="10" fill="#0b2236" stroke="#5a4a1e" stroke-width="1.2"/>
 <text x="554" y="904" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="18" font-weight="800" fill="#fbbf24" text-anchor="start">01</text>
 <text x="590" y="903" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="13.5" font-weight="700" fill="#e6f4ff" text-anchor="start">候選資料</text>
@@ -165,7 +162,7 @@
 <rect x="1068" y="876" width="150" height="92" rx="10" fill="#0b2236" stroke="#5a4a1e" stroke-width="1.2"/>
 <text x="1082" y="904" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="18" font-weight="800" fill="#fbbf24" text-anchor="start">04</text>
 <text x="1118" y="903" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="13.5" font-weight="700" fill="#e6f4ff" text-anchor="start">對話記憶</text>
-<text x="1082" y="932" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="11.5" font-weight="400" fill="#9cc3dc" text-anchor="start">提升回覆品質</text>
+<text x="1082" y="932" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="11.5" font-weight="400" fill="#9cc3dc" text-anchor="start">寫入前過濾、隔離召回</text>
 <path d="M500,911 H518" fill="none" stroke="#fbbf24" stroke-width="1.7" marker-end="url(#arra)"/>
 <path d="M445,802 V834" fill="none" stroke="#fbbf24" stroke-width="1.7" stroke-dasharray="5 4" marker-end="url(#arra)"/>
 <text x="490" y="822" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="11.5" font-weight="500" fill="#9cc3dc" text-anchor="middle">FLAG 事件</text>

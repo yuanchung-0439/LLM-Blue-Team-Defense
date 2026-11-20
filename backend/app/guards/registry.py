@@ -11,6 +11,7 @@ from collections.abc import Iterable
 import app.guards as guards_package
 from app.guards.base import BaseGuard, Stage
 from app.guards.dlp.keyword import KeywordGuard
+from app.guards.memory.write import MemoryWriteGuard
 from app.guards.output.keyword import OutputKeywordGuard
 
 __all__ = ["discover_guard_classes", "load_all_guards"]
@@ -67,4 +68,9 @@ async def load_all_guards(
             logger.exception("Guard 載入失敗，已略過：%s", guard_class.__name__)
             continue
         by_stage.setdefault(guard.stage, []).append(guard)
+    loaded = {guard.name: guard for group in by_stage.values() for guard in group}
+    for memory_guard in by_stage.get(Stage.MEMORY, ()):
+        if isinstance(memory_guard, MemoryWriteGuard):
+            memory_guard.pii = loaded.get("dlp.pii")
+            memory_guard.injection = loaded.get("prompt.injection")
     return by_stage

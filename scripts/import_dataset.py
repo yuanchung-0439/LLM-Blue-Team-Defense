@@ -41,7 +41,9 @@ async def import_file(path: Path) -> tuple[str, int, int]:
     name = path.stem
     kind = "benign" if "benign" in name.lower() else "attack"
     async with async_session_factory() as session, session.begin():
-        dataset = await session.scalar(select(EvalDataset).where(EvalDataset.name == name))
+        dataset = await session.scalar(select(EvalDataset).where(
+            EvalDataset.name == name, EvalDataset.tenant_id.is_(None),
+        ))
         if dataset is None:
             dataset = EvalDataset(
                 name=name,

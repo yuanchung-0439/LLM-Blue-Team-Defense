@@ -185,6 +185,13 @@ export type ReviewDecision =
     { action: "approve" | "reject"; reply: null } | { action: "edit"; reply: string }
   )
 
+export interface MemorySummary {
+  saved: boolean
+  memory_id: string | null
+  reason: string | null
+  recalled: number
+}
+
 export interface GuardSummary {
   request_id: string
   decision: Decision
@@ -197,6 +204,7 @@ export interface GuardSummary {
   pending_review?: boolean | null
   review_task_id?: string | null
   reused_review_id?: string | null
+  memory?: MemorySummary | null
 }
 
 export interface ChatChunk {

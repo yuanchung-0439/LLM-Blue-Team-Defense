@@ -11,6 +11,7 @@ import { EvalCompare } from "@/pages/EvalCompare"
 import { EvalRun } from "@/pages/EvalRun"
 import EventDetail from "@/pages/EventDetail"
 import Events from "@/pages/Events"
+import Flywheel from "@/pages/Flywheel"
 import Login from "@/pages/Login"
 import Playground from "@/pages/Playground"
 import Policies from "@/pages/Policies"
@@ -70,6 +71,7 @@ export default function AppRouter() {
           <Route path="events" element={<Events />} />
           <Route path="events/:requestId" element={<EventDetail />} />
           <Route path="review" element={<Review />} />
+          <Route path="flywheel" element={<Flywheel />} />
         </Route>
         <Route path="policies" element={<Policies />} />
         <Route path="dictionaries" element={<Dictionaries />} />

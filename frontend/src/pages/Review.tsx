@@ -10,6 +10,7 @@ import { storedRedactions, toCardResult } from "@/components/events/guardResults
 import { PageHeader } from "@/components/layout/PageHeader"
 import { GuardResultCard } from "@/components/pipeline/GuardResultCard"
 import { useSSE } from "@/hooks/useSSE"
+import { ignoreShortcut } from "@/lib/shortcuts"
 
 import "./review.css"
 
@@ -161,13 +162,6 @@ export default function Review() {
       </div>
     </section>
   )
-}
-
-function ignoreShortcut(event: KeyboardEvent) {
-  const editable = "input, textarea, select, [contenteditable]:not([contenteditable='false']), [role='textbox']"
-  return event.defaultPrevented || event.repeat || event.ctrlKey || event.metaKey || event.altKey
-    || event.isComposing || (event.target instanceof Element && Boolean(event.target.closest(editable)))
-    || Boolean(document.activeElement?.closest(editable))
 }
 
 function ReviewDetails({ task, onDecided }: { task: ReviewDetail; onDecided: (id: string) => void }) {

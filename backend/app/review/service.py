@@ -19,6 +19,7 @@ from sqlalchemy.orm import aliased
 from app.core.deps import AuthenticatedCaller
 from app.db.models import Request, ReviewTask, User
 from app.db.models.review import ReviewVector
+from app.flywheel.service import add_review_candidate
 from app.guards.base import Action, BaseGuard
 from app.pipeline.context import GuardContext
 from app.policy.models import ReviewMode, ReviewPolicy
@@ -213,6 +214,7 @@ async def decide(
         target_id=task.id, before={"status": "pending"},
         after={"status": task.status, "final_reply": task.final_reply, "comment": task.comment},
     )
+    await add_review_candidate(session, task, actor)
     response = await get_task(session, task.tenant_id, task.id)
     await session.commit()
     await _publish("review_decided", response)
