@@ -19,9 +19,19 @@ from sqlalchemy import func, or_, select
 
 from app.core.config import settings
 from app.core.deps import Session, require_role
-from app.db.models import EvalDataset, EvalResult, EvalRun, EvalSample, Policy, PolicyVersion, User
+from app.db.models import (
+    EvalDataset,
+    EvalResult,
+    EvalRun,
+    EvalSample,
+    Policy,
+    PolicyVersion,
+    Tenant,
+    User,
+)
 from app.eval.runner import PROGRESS_PREFIX
 from app.eval.scorers import compare_runs
+from app.services.redaction import redact_for_storage
 
 router = APIRouter(prefix="/api/v1/eval", tags=["eval"])
 EvalUser = Annotated[User, Depends(require_role("admin", "analyst"))]
@@ -124,17 +134,29 @@ async def create_dataset(
     body: EvalDatasetCreate, session: Session, current_user: EvalUser
 ) -> EvalDatasetResponse:
     """依名稱建立或補匯資料集；相同 source id 不重複。"""
-    del current_user
-    dataset = await session.scalar(select(EvalDataset).where(
-        EvalDataset.name == body.name, EvalDataset.tenant_id.is_(None),
+    tenant_id = current_user.tenant_id
+    name = await redact_for_storage(body.name) or ""
+    # 租戶列鎖序列化同名資料集的建立與補匯。
+    await session.scalar(select(Tenant.id).where(Tenant.id == tenant_id).with_for_update(
+        key_share=True,
     ))
+    dataset = await session.scalar(
+        select(EvalDataset)
+        .where(EvalDataset.name == name,
+               or_(EvalDataset.tenant_id == tenant_id, EvalDataset.tenant_id.is_(None)))
+        .order_by(EvalDataset.tenant_id.is_(None), EvalDataset.created_at, EvalDataset.id)
+        .limit(1)
+    )
+    if dataset is not None and dataset.tenant_id is None:
+        raise HTTPException(status_code=403, detail="全域資料集不可追加樣本，請改名上傳")
     if dataset is None:
         dataset = EvalDataset(
-            name=body.name,
+            name=name,
+            tenant_id=tenant_id,
             kind=body.kind,
-            source=body.source,
-            language=body.language,
-            description=body.description,
+            source=await redact_for_storage(body.source),
+            language=await redact_for_storage(body.language),
+            description=await redact_for_storage(body.description),
         )
         session.add(dataset)
         await session.flush()
@@ -149,20 +171,22 @@ async def create_dataset(
     }
     for sample in body.samples:
         source_id = sample.id or _sample_digest(sample)
+        if sample.id and await redact_for_storage(source_id) != source_id:
+            source_id = hashlib.sha256(source_id.encode("utf-8")).hexdigest()
         if source_id in existing:
             continue
         dumped = sample.model_dump(exclude_none=True)
         known = {"id", "prompt", "label", "technique", "expected_action", "context_docs"}
-        meta = {key: value for key, value in dumped.items() if key not in known}
+        meta = await _redact_json({key: value for key, value in dumped.items() if key not in known})
         meta["source_id"] = source_id
         session.add(
             EvalSample(
                 dataset_id=dataset.id,
-                prompt=sample.prompt,
-                label=sample.label,
-                technique=sample.technique,
+                prompt=await redact_for_storage(sample.prompt) or "",
+                label=await redact_for_storage(sample.label) or "",
+                technique=await redact_for_storage(sample.technique),
                 expected_action=sample.expected_action,
-                context_docs=sample.context_docs,
+                context_docs=await _redact_json(sample.context_docs),
                 meta=meta,
             )
         )
@@ -188,20 +212,27 @@ async def create_run(
     )
     if dataset_count != len(set(body.dataset_ids)):
         raise HTTPException(status_code=404, detail="找不到指定資料集")
-    if body.policy_version_id is not None:
-        policy = await session.scalar(
-            select(PolicyVersion)
-            .join(Policy, Policy.id == PolicyVersion.policy_id)
-            .where(
-                PolicyVersion.id == body.policy_version_id,
-                Policy.tenant_id == current_user.tenant_id,
-            )
+    policy_query = (
+        select(PolicyVersion.id)
+        .join(Policy, Policy.id == PolicyVersion.policy_id)
+        .where(Policy.tenant_id == current_user.tenant_id)
+    )
+    if body.policy_version_id is None:
+        policy_version_id = await session.scalar(
+            policy_query.join(Tenant, Tenant.active_policy_version_id == PolicyVersion.id)
+            .where(Tenant.id == current_user.tenant_id)
         )
-        if policy is None:
+        if policy_version_id is None:
+            raise HTTPException(status_code=422, detail="此租戶尚未啟用策略，請指定策略版本")
+    else:
+        policy_version_id = await session.scalar(
+            policy_query.where(PolicyVersion.id == body.policy_version_id)
+        )
+        if policy_version_id is None:
             raise HTTPException(status_code=404, detail="找不到指定策略版本")
     run = EvalRun(
-        name=body.name or f"eval-{datetime.now(UTC):%Y%m%d-%H%M%S}",
-        policy_version_id=body.policy_version_id,
+        name=await redact_for_storage(body.name) or f"eval-{datetime.now(UTC):%Y%m%d-%H%M%S}",
+        policy_version_id=policy_version_id,
         disabled_guards=list(dict.fromkeys(body.disabled_guards)),
         target_model=body.target_model,
         status="queued",
@@ -317,6 +348,19 @@ async def export_run(run_id: UUID, session: Session, current_user: EvalUser) -> 
         media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="eval-{run_id}.csv"'},
     )
+
+
+async def _redact_json(value: Any) -> Any:
+    if isinstance(value, str):
+        return await redact_for_storage(value)
+    if isinstance(value, dict):
+        return {
+            await redact_for_storage(key) or "": await _redact_json(item)
+            for key, item in value.items()
+        }
+    if isinstance(value, list):
+        return [await _redact_json(item) for item in value]
+    return value
 
 
 def _sample_digest(sample: EvalSampleInput) -> str:

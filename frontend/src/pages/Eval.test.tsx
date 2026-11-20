@@ -51,6 +51,8 @@ describe("Eval", () => {
     render(<MemoryRouter><Eval /></MemoryRouter>)
     fireEvent.click(await screen.findByRole("button", { name: "新增評測" }))
     fireEvent.click(screen.getByRole("checkbox", { name: /規則回歸集/ }))
+    expect(screen.getByText(/建立時固定為當時啟用的策略版本/)).toBeInTheDocument()
+    expect(screen.getByText(/只涵蓋輸入層與輸出層/)).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText("停用 Guard"), {
       target: { value: "prompt.injection, prompt.judge" },
     })

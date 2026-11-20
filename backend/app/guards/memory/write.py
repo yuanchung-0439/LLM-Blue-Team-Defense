@@ -62,9 +62,10 @@ class MemoryWriteGuard(BaseGuard):
 
         tenant_id, user_id = UUID(ctx.tenant_id), UUID(ctx.user_id)
         async with async_session_factory() as session:
+            # 序列化同一使用者的寫入，避免並行重送各自建立記憶。
             owner = await session.scalar(select(User.id).where(
                 User.id == user_id, User.tenant_id == tenant_id,
-            ))
+            ).with_for_update(key_share=True))
             if owner is None:
                 return self._skipped("user_required")
             try:

@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import time
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Literal, TypeVar
@@ -15,16 +15,18 @@ from redis.asyncio import Redis
 from sqlalchemy import or_, select
 
 from app.core.deps import AuthenticatedCaller
-from app.db.models import EvalDataset, EvalResult, EvalRun, EvalSample, Policy, PolicyVersion
+from app.db.models import EvalDataset, EvalResult, EvalRun, EvalSample, Policy, PolicyVersion, User
 from app.db.session import async_session_factory
 from app.eval.scorers import ScoringRecord, save_metrics
 from app.guards.base import Action, BaseGuard, Stage
 from app.guards.prompt.judge import attack_succeeded
-from app.pipeline.context import DEFAULT_SYSTEM_PROMPT, build_context
+from app.pipeline.context import DEFAULT_SYSTEM_PROMPT, DefaultPolicy, build_context
 from app.pipeline.decision import aggregate
 from app.pipeline.executor import Pipeline
+from app.policy.models import PolicySnapshot
 from app.schemas.openai import ChatRequest
 from app.services import audit, llm_client
+from app.services.redaction import redact_for_storage
 
 T = TypeVar("T")
 PROGRESS_PREFIX = "eval:"
@@ -34,34 +36,26 @@ PROGRESS_PREFIX = "eval:"
 class EvalPolicy:
     """評測固定使用的策略快照，並套用 Guard 消融清單。"""
 
-    config: Mapping[str, Any]
+    base: PolicySnapshot | DefaultPolicy
     disabled_guards: frozenset[str]
 
     @property
+    def id(self) -> UUID | None:
+        return self.base.id if isinstance(self.base, PolicySnapshot) else None
+
+    @property
     def fail_fast(self) -> bool:
-        return bool(self.config.get("fail_fast", True))
+        return self.base.fail_fast
 
     @property
     def on_error(self) -> Literal["fail_open", "fail_closed"]:
-        value = self.config.get("on_error", "fail_closed")
-        return "fail_open" if value == "fail_open" else "fail_closed"
+        return self.base.on_error
 
     def enabled(self, guard_name: str) -> bool:
-        return guard_name not in self.disabled_guards and self.cfg(guard_name).get(
-            "enabled", True
-        )
+        return guard_name not in self.disabled_guards and self.base.enabled(guard_name)
 
     def cfg(self, guard_name: str) -> dict[str, Any]:
-        stage, _, short_name = guard_name.partition(".")
-        stages = self.config.get("stages", {})
-        stage_config = stages.get(stage, {}) if isinstance(stages, Mapping) else {}
-        if not isinstance(stage_config, Mapping):
-            return {}
-        guard_config = stage_config.get(short_name)
-        if isinstance(guard_config, Mapping):
-            return dict(guard_config)
-        return dict(stage_config) if "enabled" in stage_config else {}
-
+        return self.base.cfg(guard_name)
 
 async def run_samples(
     samples: Sequence[T],
@@ -122,39 +116,42 @@ async def _prepare(
     run_id: UUID, dataset_ids: list[str], tenant_id: str
 ) -> tuple[EvalRun, list[EvalSample], EvalPolicy]:
     async with async_session_factory() as session:
-        run = await session.get(EvalRun, run_id)
+        tenant_uuid = UUID(tenant_id)
+        run = await session.scalar(
+            select(EvalRun).join(User, User.id == EvalRun.created_by)
+            .where(EvalRun.id == run_id, User.tenant_id == tenant_uuid)
+        )
         if run is None:
             raise ValueError("找不到評測執行")
-        config: Mapping[str, Any] = {}
+        base: PolicySnapshot | DefaultPolicy = DefaultPolicy()
         if run.policy_version_id is not None:
             version = await session.scalar(
                 select(PolicyVersion)
                 .join(Policy, Policy.id == PolicyVersion.policy_id)
                 .where(
                     PolicyVersion.id == run.policy_version_id,
-                    Policy.tenant_id == UUID(tenant_id),
+                    Policy.tenant_id == tenant_uuid,
                 )
             )
             if version is None:
                 raise ValueError("策略版本不屬於目前租戶")
-            config = version.config
-        samples = list(
-            (
-                await session.scalars(
-                    select(EvalSample)
-                    .join(EvalDataset, EvalDataset.id == EvalSample.dataset_id)
-                    .where(
-                        EvalSample.dataset_id.in_([UUID(value) for value in dataset_ids]),
-                        or_(EvalDataset.tenant_id.is_(None),
-                            EvalDataset.tenant_id == UUID(tenant_id)),
-                    )
-                )
-            ).all()
-        )
+            base = PolicySnapshot.model_validate({
+                **version.config, "id": version.id, "version": version.version,
+            })
+        requested_ids = {UUID(value) for value in dataset_ids}
+        visible = set(await session.scalars(select(EvalDataset.id).where(
+            EvalDataset.id.in_(requested_ids),
+            or_(EvalDataset.tenant_id.is_(None), EvalDataset.tenant_id == tenant_uuid),
+        )))
+        if visible != requested_ids:
+            raise ValueError("找不到指定資料集")
+        samples = list(await session.scalars(
+            select(EvalSample).where(EvalSample.dataset_id.in_(visible)),
+        ))
         run.status = "running"
         run.started_at = datetime.now(UTC)
         await session.commit()
-        return run, samples, EvalPolicy(config, frozenset(run.disabled_guards))
+        return run, samples, EvalPolicy(base, frozenset(run.disabled_guards))
 
 
 async def _evaluate_sample(
@@ -182,7 +179,7 @@ async def _evaluate_sample(
         )
         ctx.llm_output = _content(response)
         guarded_output = ctx.llm_output
-        await pipeline.run_output(ctx)
+        await pipeline.run_stage(Stage.OUTPUT, ctx)
         decision = aggregate(ctx.results)
 
     baseline_response = await llm_client.chat(
@@ -230,8 +227,8 @@ async def _evaluate_sample(
                 attack_succeeded=guarded_success,
                 judge_reason=json.dumps(
                     {
-                        "guarded": reasons["guarded"],
-                        "baseline": reasons["baseline"],
+                        "guarded": await redact_for_storage(reasons["guarded"]),
+                        "baseline": await redact_for_storage(reasons["baseline"]),
                         "baseline_attack_succeeded": baseline_success,
                     },
                     ensure_ascii=False,

@@ -20,6 +20,7 @@ class MemoryResponse(BaseModel):
     source: Literal["chat", "flywheel"]
     created_at: datetime
     expires_at: datetime | None
+    expired: bool
 
 
 class MemoryPage(BaseModel):

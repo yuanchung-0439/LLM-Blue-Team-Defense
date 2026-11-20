@@ -18,7 +18,7 @@ const path = "/api/v1/flywheel"
 const date = "2026-10-01T00:00:00Z"
 const first: Candidate = {
   id: "one", review_task_id: "task-one", question: "第一個問題", answer: "第一個回答",
-  label: "benign", status: "pending", risk_level: "high", created_at: date, decided_at: null, decided_by: null,
+  label: "benign", suggested_label: "benign", status: "pending", risk_level: "high", created_at: date, decided_at: null, decided_by: null,
 }
 const second = { ...first, id: "two", review_task_id: "task-two", question: "第二個問題" }
 const draft: GoldenDataset = {
@@ -28,7 +28,7 @@ const draft: GoldenDataset = {
 const sealed: GoldenDataset = { ...draft, id: "sealed", version: 1, status: "sealed", sealed_at: date }
 const memory: Memory = {
   id: "one-memory", kind: "user", user_id: "one-user", username: "操作員",
-  content: "偏好 <TW_MOBILE>", source: "chat", created_at: date, expires_at: date,
+  content: "偏好 <TW_MOBILE>", source: "chat", created_at: date, expires_at: date, expired: false,
 }
 let candidates: Candidate[]
 let datasets: GoldenDataset[]
@@ -83,7 +83,10 @@ beforeEach(() => {
       return { data: updated }
     }
     if (url.endsWith("/to-eval")) return { data: { eval_dataset_id: "eval-one", samples: 1 } }
-    return { data: { created: 1 } }
+    return { data: { created: 1, skipped: [
+      { item_id: "pii-item", reason: "pii_blocked" },
+      { item_id: "injection-item", reason: "injection_detected" },
+    ] } }
   })
   vi.mocked(apiClient.delete).mockImplementation(async (url) => {
     if (url.startsWith(path)) items = []
@@ -108,6 +111,24 @@ describe("資料飛輪", () => {
     renderPage("user")
     expect(await screen.findByRole("heading", { name: "受保護聊天" })).toBeInTheDocument()
     expect(screen.queryByRole("link", { name: "資料飛輪" })).toBeNull()
+  })
+
+  it("必須先選標籤，未選時按 A 只提示", async () => {
+    renderPage()
+    const accept = await screen.findByRole("button", { name: /收錄 A/ })
+    expect(screen.getByLabelText("標籤")).toHaveValue("")
+    expect(screen.getByText(/建議標籤.*benign/)).toBeInTheDocument()
+    expect(accept).toBeDisabled()
+    fireEvent.keyDown(window, { key: "A" })
+    expect(apiClient.post).not.toHaveBeenCalled()
+    expect(screen.getByRole("alert")).toHaveTextContent("請確認輸入是否為攻擊")
+  })
+
+  it("分析員無法發布範例記憶", async () => {
+    renderPage()
+    fireEvent.click(screen.getByRole("button", { name: "黃金資料集" }))
+    await screen.findByRole("row", { name: /v1/ })
+    expect(screen.queryByRole("button", { name: "寫入對話記憶" })).toBeNull()
   })
 
   it("支援 J/K、編輯後以 A 收錄、以 X 剔除並更新狀態篩選", async () => {
@@ -142,7 +163,7 @@ describe("資料飛輪", () => {
   })
 
   it("封版前需確認，封版後才提供匯出和轉換", async () => {
-    renderPage()
+    renderPage("admin")
     fireEvent.click(screen.getByRole("button", { name: "黃金資料集" }))
     const draftRow = await screen.findByRole("row", { name: /v2/ })
     expect(within(draftRow).queryByRole("button", { name: /下載|轉為評測|寫入對話記憶/ })).toBeNull()
@@ -161,6 +182,9 @@ describe("資料飛輪", () => {
     expect(await screen.findByRole("link", { name: /前往評測中心/ })).toHaveAttribute("href", "/eval?dataset=eval-one")
     fireEvent.click(within(draftRow).getByRole("button", { name: "寫入對話記憶" }))
     expect(await screen.findByText("已建立 1 筆對話記憶")).toBeInTheDocument()
+    expect(screen.getByText("略過 2 筆")).toBeInTheDocument()
+    expect(screen.getByText(/個資命中阻擋規則/)).toBeInTheDocument()
+    expect(screen.getByText(/偵測到提示詞注入/)).toBeInTheDocument()
   })
 
   it("依回應檔名下載兩種訓練檔並攜帶授權", async () => {

@@ -73,6 +73,8 @@ class GuardContext(BaseModel):
     """原始 OpenAI 格式 messages。"""
     original_text: str
     system_prompt: str = ""
+    protected_prompt: str = Field(default_factory=lambda data: data["system_prompt"], frozen=True)
+    """模板與動態內容附加前的系統提示，供外洩比對。"""
     retrieved_docs: list[dict[str, Any]] = Field(default_factory=list)
     tool_calls: list[dict[str, Any]] = Field(default_factory=list)
     llm_output: str | None = None
