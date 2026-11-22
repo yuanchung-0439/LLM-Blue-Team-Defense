@@ -215,7 +215,7 @@ docker compose up -d postgres redis
 cd backend && uv sync --extra dev && uv run uvicorn app.main:app --reload
 ```
 
-評測在背景 worker 執行，另開一個終端機：
+評測、知識庫入庫與過期記憶清除都在背景 worker 執行（沒有 worker 時上傳的文件會一直停在「處理中」），另開一個終端機：
 
 ```bash
 cd backend && uv run arq app.eval.worker.WorkerSettings
