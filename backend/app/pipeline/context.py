@@ -68,6 +68,7 @@ class GuardContext(BaseModel):
     tenant_id: str
     """不同應用 / 部門可套不同策略。"""
     user_id: str
+    caller_role: str | None = "user"
     session_id: str | None = None
     messages: list[dict[str, Any]]
     """原始 OpenAI 格式 messages。"""
@@ -75,6 +76,7 @@ class GuardContext(BaseModel):
     system_prompt: str = ""
     protected_prompt: str = Field(default_factory=lambda data: data["system_prompt"], frozen=True)
     """模板與動態內容附加前的系統提示，供外洩比對。"""
+    retrieval_prompt: str = ""
     retrieved_docs: list[dict[str, Any]] = Field(default_factory=list)
     tool_calls: list[dict[str, Any]] = Field(default_factory=list)
     llm_output: str | None = None
@@ -138,8 +140,8 @@ class GuardContext(BaseModel):
         idx = _last_user_index(messages)
         if idx is not None:
             messages[idx]["content"] = self.current_text
-        if self.system_prompt:
-            messages.insert(0, {"role": "system", "content": self.system_prompt})
+        if prompt := self.system_prompt + self.retrieval_prompt:
+            messages.insert(0, {"role": "system", "content": prompt})
         return messages
 
 
@@ -187,6 +189,7 @@ async def build_context(
         request_id=f"req_{ULID()}",
         tenant_id=caller.tenant_id,
         user_id=caller.user_id,
+        caller_role=getattr(caller, "role", "user"),
         session_id=body.x_guard.session_id if body.x_guard else None,
         messages=messages,
         original_text=original,

@@ -53,11 +53,12 @@ async def test_reset_deletes_demo_data_and_updates_users() -> None:
         if statement.__class__.__name__ == "Update"
     }
     assert deleted == {
-        "flywheel_candidates", "golden_datasets", "golden_items", "memories",
+        "documents", "flywheel_candidates", "golden_datasets", "golden_items", "memories",
         "reviews", "review_tasks", "security_events", "guard_results", "requests",
     }
     assert updated == {"users"}
     assert counts == {
+        "documents": 2,
         "flywheel_candidates": 2,
         "golden_datasets": 2,
         "golden_items": 2,

@@ -12,6 +12,7 @@ from app.db.models.identity import (
     Tenant,
     User,
 )
+from app.db.models.knowledge import Document, DocumentChunk
 from app.db.models.memory import Memory
 from app.db.models.review import ReviewTask
 
@@ -19,6 +20,8 @@ __all__ = [
     "ApiKey",
     "AuditLog",
     "DetectionRule",
+    "Document",
+    "DocumentChunk",
     "EvalDataset",
     "EvalResult",
     "EvalRun",

@@ -116,6 +116,7 @@ async def guard_check(
         request_id="guard-check",
         tenant_id=caller.tenant_id,
         user_id=caller.user_id,
+        caller_role=caller.role,
         messages=[{"role": "user", "content": body.text}],
         original_text=body.text,
         llm_output=body.text if body.direction == "output" else None,
@@ -211,6 +212,12 @@ async def chat_completions(
             background.add_task(tracker.record, ctx)
 
     decision = await pipe.run_input(ctx)
+    if not decision.blocked:
+        input_results = ctx.results[:]
+        await pipe.run_stage(Stage.MEMORY, ctx)
+        start = len(ctx.results)
+        await pipe.run_stage(Stage.RETRIEVAL, ctx)
+        decision = aggregate(input_results + ctx.results[start:])
     if decision.blocked:
         _record_total(ctx, t0)
         persist_later()
@@ -224,8 +231,6 @@ async def chat_completions(
                 media_type=_SSE, headers={"X-Request-ID": ctx.request_id}, background=background,
             )
         return _blocked_response(ctx, decision, model, background)
-
-    await pipe.run_stage(Stage.MEMORY, ctx)
 
     cfg = ctx.policy.review
     buffered = False

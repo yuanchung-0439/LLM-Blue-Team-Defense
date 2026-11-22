@@ -28,6 +28,7 @@ logger = logging.getLogger(__name__)
 _PII_CONFIG = PIIConfig()
 _MASKED = re.compile(r"<[A-Z][A-Z_0-9]*(?::[0-9a-f]{8})?>|[\u3400-\u9fff]0(?!\d)[\u3400-\u9fff]?")
 _MASK_BOUNDARY = "\ufffd"
+_LABELED_NAME = re.compile(r"姓名(?:欄)?[：:]\s*([\u3400-\u9fff]{2,4})(?=[；;、，,|\s]|$)")
 
 
 async def redact_for_storage(text: str | None) -> str | None:
@@ -38,6 +39,33 @@ async def redact_for_storage(text: str | None) -> str | None:
 
 
 def _redact(text: str) -> str:
+    return mask_text(text, _redaction_hits(text))
+
+
+async def redact_document_chunk(text: str, start: int, end: int) -> tuple[str, int]:
+    """用相鄰文字辨識跨分塊的個資，僅回傳本塊遮罩文字與命中數。"""
+    return await asyncio.to_thread(_redact_document_chunk, text, start, end)
+
+
+def _redact_document_chunk(text: str, start: int, end: int) -> tuple[str, int]:
+    hits = _merge_overlaps([
+        *_redaction_hits(text),
+        *(_Hit("PERSON", m.start(1), m.end(1), 1.0) for m in _LABELED_NAME.finditer(text)),
+    ])
+    parts, cursor, count = [], start, 0
+    for hit in hits:
+        if hit.end <= start or hit.start >= end:
+            continue
+        parts.append(text[cursor:max(start, hit.start)])
+        local_hit = _Hit(hit.entity, 0, hit.end - hit.start, hit.score)
+        parts.append(mask_text(text[hit.start:hit.end], [local_hit]))
+        cursor = min(end, hit.end)
+        count += 1
+    parts.append(text[cursor:end])
+    return "".join(parts), count
+
+
+def _redaction_hits(text: str) -> list[_Hit]:
     # 保留字元位置，避免人名或標籤被模型再次辨識。
     analysis_text = _MASKED.sub(lambda match: _MASK_BOUNDARY * len(match[0]), text)
     results, context = _analyze(analysis_text)
@@ -57,7 +85,7 @@ def _redact(text: str) -> str:
 
     # 在原文找憑證，避免個資標籤切斷憑證格式。
     hits.extend(_Hit("SECRET", match.start, match.end, 1.0) for match in _scan(text))
-    return mask_text(text, _merge_overlaps(hits))
+    return _merge_overlaps(hits)
 
 
 def _analyze(text: str) -> tuple[list[RecognizerResult], dict[str, list[str]]]:

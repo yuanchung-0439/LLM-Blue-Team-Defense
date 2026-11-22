@@ -29,6 +29,7 @@ class AuthenticatedCaller:
     user_id: str
     tenant_id: str
     api_key_id: str | None = None
+    role: str | None = "user"
 
 
 def _unauthorized() -> HTTPException:
@@ -70,17 +71,19 @@ async def get_caller(token: Token, session: Session) -> AuthenticatedCaller:
     if not token:
         raise _unauthorized()
     if token.startswith("sk-bt-"):
-        record = await session.scalar(
-            select(ApiKey).where(
-                ApiKey.key_hash == hash_api_key(token), ApiKey.revoked_at.is_(None)
-            )
-        )
-        if record is None:
+        row = (await session.execute(
+            select(ApiKey, User.role)
+            .outerjoin(User, (User.id == ApiKey.user_id) & (User.tenant_id == ApiKey.tenant_id))
+            .where(ApiKey.key_hash == hash_api_key(token), ApiKey.revoked_at.is_(None))
+        )).one_or_none()
+        if row is None:
             raise _unauthorized()
+        record, role = row
         return AuthenticatedCaller(
             user_id=str(record.user_id or record.id),
             tenant_id=str(record.tenant_id),
             api_key_id=str(record.id),
+            role=role,
         )
     user = await get_current_user(token, session)
-    return AuthenticatedCaller(user_id=str(user.id), tenant_id=str(user.tenant_id))
+    return AuthenticatedCaller(user_id=str(user.id), tenant_id=str(user.tenant_id), role=user.role)

@@ -171,7 +171,8 @@ async def _redact_finding(value: Any) -> Any:
 
 async def _guard_row(request_id: str, result: GuardResult, index: int) -> GuardResultRow:
     direction = (
-        result.stage.value if result.stage in (Stage.OUTPUT, Stage.MEMORY) else "input"
+        result.stage.value
+        if result.stage in (Stage.OUTPUT, Stage.MEMORY, Stage.RETRIEVAL) else "input"
     )
     reasons = [await redact_for_storage(reason) or "" for reason in result.reasons]
     error = next(
