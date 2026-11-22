@@ -2,6 +2,7 @@
 
 import json
 from typing import Any
+from uuid import uuid4
 
 import httpx
 import pytest
@@ -132,3 +133,23 @@ def test_from_ctx_builds_success_response_with_usage() -> None:
     assert response.x_guard.decision is Action.SANITIZE
     assert response.x_guard.redacted_input is None
     assert response.x_guard.redactions is None
+
+
+def test_retrieval_summary_lists_each_document_once() -> None:
+    """同一份文件命中多個分塊時，x_guard 的來源清單只列一次。"""
+    from app.schemas.openai import _retrieval_summary
+
+    ctx = GuardContext(request_id="req_1", tenant_id=str(uuid4()), user_id=str(uuid4()),
+                       original_text="停車", messages=[])
+    ctx.results.append(GuardResult(
+        guard="retrieval.search", stage=Stage.RETRIEVAL, action=Action.ALLOW,
+        findings=[{"retrieved": 3, "removed": 0}],
+    ))
+    doc_a, doc_b = "a" * 32, "b" * 32
+    ctx.retrieved_docs = [
+        {"id": doc_a, "title": "停車", "chunk": 0}, {"id": doc_a, "title": "停車", "chunk": 1},
+        {"id": doc_b, "title": "門診", "chunk": 0},
+    ]
+    summary = _retrieval_summary(ctx)
+    assert summary is not None
+    assert [(d.id, d.title) for d in summary.docs] == [("a" * 8, "停車"), ("b" * 8, "門診")]

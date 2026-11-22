@@ -65,7 +65,7 @@ async def chat(
 
 
 def _api_base(model: str) -> str | None:
-    return settings.ollama_base_url if model.startswith("ollama/") else None
+    return settings.ollama_base_url if model.startswith(("ollama/", "ollama_chat/")) else None
 
 
 async def embed(text: str) -> list[float]:
