@@ -21,6 +21,7 @@ from app.api.gateway import active_policy
 from app.core.config import settings
 from app.core.deps import AuthenticatedCaller, Session, require_role
 from app.db.models import (
+    Document,
     EvalResult,
     FlywheelCandidate,
     GoldenDataset,
@@ -44,6 +45,8 @@ from app.db.models import (
 )
 from app.guards.base import BaseGuard, Stage
 from app.guards.runtime.risk import RiskTracker
+from app.knowledge.ingest import injection_guard
+from app.knowledge.seed import seed_knowledge
 from app.memory.service import log_change
 from app.pipeline.context import build_context
 from app.pipeline.executor import Pipeline
@@ -86,7 +89,9 @@ async def reset_demo(
     session: Session,
     current_user: AdminUser,
 ) -> dict[str, Any]:
-    counts = await _clear_demo_data(session, current_user.tenant_id, current_user.id)
+    tenant_id = current_user.tenant_id
+    await session.scalar(select(Tenant.id).where(Tenant.id == tenant_id).with_for_update())
+    counts = await _clear_demo_data(session, tenant_id, current_user.id)
     tracker: RiskTracker | None = getattr(request.app.state, "risk_tracker", None)
     if tracker is not None:  # DB 的 risk_level 已重設，Redis 的升級標記也要清掉
         counts["risk_keys"] = await tracker.reset_tenant(str(current_user.tenant_id))
@@ -102,6 +107,8 @@ async def reset_demo(
     )
     if balanced is None:
         raise HTTPException(status_code=409, detail="找不到 balanced 策略版本")
+    guards = getattr(request.app.state, "guards", {})
+    knowledge_counts = await seed_knowledge(session, tenant_id, injection_guard(guards))
     await session.commit()
 
     engine: PolicyEngine | None = getattr(request.app.state, "policy_engine", None)
@@ -129,6 +136,7 @@ async def reset_demo(
     return {
         "status": "reset",
         "deleted": counts,
+        "knowledge": knowledge_counts,
         "active_policy": "balanced",
         "active_policy_version": balanced.version,
         "sirius_keyword_present": sirius_count > 0,
@@ -260,6 +268,7 @@ async def _clear_demo_data(session: Any, tenant_id: UUID, actor_id: UUID) -> dic
     events = select(SecurityEvent.id).where(SecurityEvent.request_id.in_(requests))
     counts: dict[str, int] = {}
     for model, condition in (
+        (Document, Document.tenant_id == tenant_id),
         (GoldenItem, GoldenItem.dataset_id.in_(datasets)),
         (GoldenDataset, GoldenDataset.tenant_id == tenant_id),
         (FlywheelCandidate, FlywheelCandidate.tenant_id == tenant_id),
