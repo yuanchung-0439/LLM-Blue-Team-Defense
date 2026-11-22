@@ -1,6 +1,12 @@
 import type { Decision, GuardResultResponse } from "@/api/types"
 import type { GuardFinding, GuardResultView } from "@/components/pipeline/GuardResultCard"
 
+const retrievalReasons = new Map([
+  ["retrieval_injection", "檢索內容疑似注入"],
+  ["embedding_unavailable", "向量服務無法使用"],
+])
+const citationReasons = new Map([["citation_unknown", "引用不存在的來源"]])
+
 function toFinding(value: unknown): GuardFinding[] {
   if (typeof value !== "object" || value == null || Array.isArray(value)) return []
   const finding = value as Record<string, unknown>
@@ -15,10 +21,13 @@ function toFinding(value: unknown): GuardFinding[] {
 }
 
 export function toCardResult(result: GuardResultResponse): GuardResultView {
+  const labels = result.guard === "retrieval.search" ? retrievalReasons
+    : result.guard === "output.citation" ? citationReasons : undefined
   return {
     ...result,
     action: result.action as Decision,
-    reasons: result.reasons.filter((reason): reason is string => typeof reason === "string"),
+    reasons: result.reasons.filter((reason): reason is string => typeof reason === "string")
+      .map((reason) => labels?.get(reason) ?? reason),
     findings: result.findings.flatMap(toFinding),
   }
 }

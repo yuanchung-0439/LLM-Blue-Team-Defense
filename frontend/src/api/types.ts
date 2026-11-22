@@ -192,6 +192,12 @@ export interface MemorySummary {
   recalled: number
 }
 
+export interface RetrievalSummary {
+  retrieved: number
+  removed: number
+  docs: { id: string; title: string }[]
+}
+
 export interface GuardSummary {
   request_id: string
   decision: Decision
@@ -205,6 +211,7 @@ export interface GuardSummary {
   review_task_id?: string | null
   reused_review_id?: string | null
   memory?: MemorySummary | null
+  retrieval?: RetrievalSummary | null
 }
 
 export interface ChatChunk {
