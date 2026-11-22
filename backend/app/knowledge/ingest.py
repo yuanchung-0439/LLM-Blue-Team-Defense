@@ -3,7 +3,7 @@
 import logging
 import re
 from bisect import bisect_right
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from typing import Any
 from uuid import UUID
 
@@ -46,6 +46,18 @@ def _chunk_ranges(text: str) -> Iterator[tuple[int, int]]:
         if end == len(text):
             break
         start = end - _OVERLAP
+
+
+def trust_score(source: str, chunks: Sequence[DocumentChunk]) -> float:
+    """來源分數 × (1 − 0.5 × 被標記分塊比例) × (1 − 未標記分塊的最高注入分數)。
+
+    被標記的分塊在檢索時會逐塊移除，只部分降低整份文件的信任；未標記分塊若分數偏高，
+    代表整份文件可疑，按比例扣分。
+    """
+    flagged = sum(chunk.flagged for chunk in chunks)
+    clean = [chunk.injection_score for chunk in chunks if not chunk.flagged]
+    ratio = flagged / len(chunks) if chunks else 0.0
+    return SOURCE_TRUST[source] * (1 - 0.5 * ratio) * (1 - max(clean, default=0.0))
 
 
 def split_document(text: str) -> list[str]:
@@ -119,7 +131,7 @@ async def finish_document(
                 if chunk.flagged else []
             )
         highest = max(chunk.injection_score for chunk in chunks)
-        document.trust_score = SOURCE_TRUST[document.source] * (1 - highest)
+        document.trust_score = trust_score(document.source, chunks)
         document.flagged_chunks = sum(chunk.flagged for chunk in chunks)
         vectors = [await embedding(chunk.content) for chunk in chunks]
         for chunk, vector in zip(chunks, vectors, strict=True):
