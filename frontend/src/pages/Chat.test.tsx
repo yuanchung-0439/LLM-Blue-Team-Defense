@@ -275,6 +275,48 @@ describe("人工審查", () => {
   })
 })
 
+describe("聊天參考來源", () => {
+  it("從最終串流摘要顯示來源、上標引用與移除段數", async () => {
+    vi.mocked(streamChat).mockResolvedValue(undefined)
+    renderPage()
+    send("門診幾點開始")
+    const handlers = vi.mocked(streamChat).mock.calls[0][1]
+    act(() => {
+      handlers.onGuard(summary)
+      handlers.onDelta("上午開始 [doc:abcd")
+      handlers.onDelta("1234]，詳見 [doc:ABCD1234]。")
+    })
+    const reply = screen.getByRole("article", { name: "助理" })
+    expect(reply).not.toHaveTextContent("[doc:")
+    expect(within(reply).queryByText("參考來源")).not.toBeInTheDocument()
+    act(() => handlers.onDone({
+      ...summary, retrieval: {
+        retrieved: 3, removed: 1,
+        docs: [{ id: "abcd1234", title: "門診時間" }, { id: "efgh5678", title: "掛號須知" }],
+      },
+    }))
+    expect(await within(reply).findByText("參考來源")).toBeInTheDocument()
+    expect(within(reply).getByText("門診時間")).toHaveAttribute("title", "doc:abcd1234")
+    expect(within(reply).getByText("掛號須知")).toHaveAttribute("title", "doc:efgh5678")
+    expect(reply.querySelectorAll("sup")).toHaveLength(2)
+    expect(reply.querySelector("sup")).toHaveTextContent("1")
+    expect(reply).not.toHaveTextContent("[doc:")
+    expect(within(reply).getByText("已移除 1 段可疑內容")).toBeInTheDocument()
+    expect(screen.getByText("檢索 3 段、移除 1 段")).toBeInTheDocument()
+  })
+
+  it("所有段落都被移除時仍顯示警示", async () => {
+    vi.mocked(streamChat).mockImplementation(async (_body, handlers) => {
+      handlers.onDelta("請洽櫃檯")
+      handlers.onDone({ ...summary, retrieval: { retrieved: 2, removed: 2, docs: [] } })
+    })
+    renderPage()
+    send("查詢")
+    expect(await screen.findByText("已移除 2 段可疑內容")).toBeInTheDocument()
+    expect(screen.queryByText("參考來源")).not.toBeInTheDocument()
+  })
+})
+
 describe("聊天記憶", () => {
   it("在各則回覆顯示寫入及召回結果", async () => {
     vi.mocked(streamChat).mockImplementationOnce(async (_body, handlers) => {

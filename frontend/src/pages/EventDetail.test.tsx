@@ -49,6 +49,21 @@ function renderDetail(id: string) {
 describe("事件詳情", () => {
   afterEach(() => { cleanup(); vi.resetAllMocks() })
 
+  it("翻譯檢索理由並保留其他理由", () => {
+    useRequestDetail.mockReturnValue({ data: {
+      ...detail,
+      guard_results: [{
+        ...detail.guard_results[0], guard: "retrieval.search", stage: "retrieval",
+        reasons: ["retrieval_injection", "embedding_unavailable", "other_reason"],
+      }],
+    } })
+    renderDetail(detail.id)
+
+    expect(screen.getByText("檢索內容疑似注入")).toBeInTheDocument()
+    expect(screen.getByText("向量服務無法使用")).toBeInTheDocument()
+    expect(screen.getByText("other_reason")).toBeInTheDocument()
+  })
+
   it("顯示遮罩後的內容、同起點的三條 DLP 時間條與 Guard 結果", () => {
     useRequestDetail.mockReturnValue({ data: detail })
     renderDetail(detail.id)

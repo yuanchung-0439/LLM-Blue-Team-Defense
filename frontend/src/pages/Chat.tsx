@@ -8,7 +8,9 @@ import { useSystemInfo } from "@/api/hooks"
 import { MEMORIES_KEY } from "@/api/memories"
 import type { GuardSummary, UserReview } from "@/api/types"
 import { PageHeader } from "@/components/layout/PageHeader"
+import { CitationText, RetrievalSources } from "@/components/chat/RetrievalSources"
 import { RedactedText } from "@/components/chat/RedactedText"
+import { codePointOffsets } from "@/components/chat/textOffsets"
 import { PersonalMemories } from "@/components/memory/PersonalMemories"
 import { DecisionBadge } from "@/components/pipeline/DecisionBadge"
 import { useSSE } from "@/hooks/useSSE"
@@ -41,9 +43,7 @@ function completedHistory(messages: ChatMessageView[]): ChatRequestBody["message
 
 function redactionFindings(message: ChatMessageView) {
   if (!message.redactions?.length) return []
-  // 後端回傳的遮罩位置按 Unicode 碼點計算，字串切片使用 UTF-16 索引。
-  const offsets = [0]
-  for (const character of message.text) offsets.push(offsets[offsets.length - 1] + character.length)
+  const offsets = codePointOffsets(message.text)
   return message.redactions.map(({ entity, start, end }) => ({
     entity,
     start: offsets[start],
@@ -87,6 +87,7 @@ function ChatBubble({
   const label = message.role === "user" ? "使用者" : "助理"
   const text = message.displayText ?? message.text
   const memory = message.role === "assistant" ? message.guard?.memory : undefined
+  const retrieval = message.role === "assistant" ? message.guard?.retrieval : undefined
   return (
     <article className={`chat-message chat-message--${message.role} chat-message--${message.status}`} aria-label={label}>
       {message.status === "checking" && (
@@ -100,7 +101,7 @@ function ChatBubble({
       {text && <div className="chat-message-text">
         {message.role === "user"
           ? <RedactedText text={text} findings={redactionFindings(message)} />
-          : text}
+          : <CitationText text={text} docs={retrieval?.docs} streaming={message.status === "streaming"} />}
         {message.status === "streaming" && <span className="chat-cursor" aria-hidden="true" />}
       </div>}
       {message.role === "assistant" && message.guard && (message.status === "done" || message.status === "blocked") && (
@@ -109,6 +110,7 @@ function ChatBubble({
           {message.reviewStatus && <span>{REVIEW_RESULT[message.reviewStatus]}</span>}
         </div>
       )}
+      {retrieval && <RetrievalSources retrieval={retrieval} />}
       {memory?.saved && <small className="chat-message-status">已記住</small>}
       {memory && !memory.saved && memory.reason && <small className="chat-message-status">未記住：{memory.reason}</small>}
       {memory && memory.recalled > 0 && <small className="chat-message-status">參考了 {memory.recalled} 筆記憶</small>}
@@ -146,6 +148,10 @@ function ProtectionPanel({ guard, canViewEvents }: { guard?: GuardSummary; canVi
         <div><dt>總延遲</dt><dd>{Math.round(guard.latency_ms.total)} ms</dd></div>
         <div><dt>防禦延遲</dt><dd>{Math.round(guard.latency_ms.guards)} ms</dd></div>
       </dl>
+      {guard.retrieval && <>
+        <h3>檢索摘要</h3>
+        <p className="chat-muted">檢索 {guard.retrieval.retrieved} 段、移除 {guard.retrieval.removed} 段</p>
+      </>}
       <h3>觸發的 Guard</h3>
       {guard.triggered.length ? (
         <ul>{guard.triggered.map(({ guard: name, action }, index) => (
@@ -228,6 +234,7 @@ export default function Chat() {
         ...summary,
         decision: blocked ? "block" : summary.decision,
         memory: summary.memory ?? guard?.memory,
+        retrieval: summary.retrieval === undefined ? guard?.retrieval : summary.retrieval,
         redacted_input: summary.redacted_input ?? guard?.redacted_input,
         redactions: summary.redacted_input == null && guard ? guard.redactions : summary.redactions,
       }

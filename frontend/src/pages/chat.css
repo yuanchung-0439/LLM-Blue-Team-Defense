@@ -141,3 +141,14 @@
 
 .chat-memory-list { display: grid; gap: .75rem; margin-top: .75rem; }
 .chat-memory-list li { display: grid; justify-items: start; gap: .45rem; overflow-wrap: anywhere; }
+
+.chat-retrieval { display: grid; gap: .3rem; margin-top: .5rem; }
+.chat-citation, .chat-source {
+  border: 1px solid var(--bt-border);
+  border-radius: .4rem;
+  color: var(--bt-accent);
+  padding: .05em .4em;
+  overflow-wrap: anywhere;
+}
+.chat-citation { margin-inline: .15em; font-size: .7em; }
+.chat-retrieval-warning { color: var(--decision-flag); font-size: .8rem; }
