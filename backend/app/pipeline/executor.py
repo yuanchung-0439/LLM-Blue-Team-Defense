@@ -81,7 +81,8 @@ class Pipeline:
         """執行單一層，回傳該層最嚴重的動作。"""
         enabled = [g for g in self.guards.get(stage, ()) if self.policy.enabled(g.name)]
         leading = [g for g in enabled if g.name in LEADING_GUARDS]
-        rest = [g for g in enabled if g.name not in LEADING_GUARDS]
+        citation = [g for g in enabled if g.name == "output.citation"]
+        rest = [g for g in enabled if g.name not in LEADING_GUARDS and g not in citation]
 
         actions: list[Action] = []
         for g in leading:  # 依序執行，讓後面的 Guard 讀到正規化後文字
@@ -90,6 +91,9 @@ class Pipeline:
                 return Action.BLOCK
         if rest:
             actions += await self._run_batch(stage, rest, ctx)
+        if citation and Action.BLOCK not in actions:
+            # 引用檢查須讀取其他輸出 Guard 已改寫的回覆。
+            actions += await self._run_batch(stage, citation, ctx)
         return Action.worst(*actions)
 
     async def _run_batch(

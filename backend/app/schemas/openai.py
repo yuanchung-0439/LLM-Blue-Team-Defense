@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.guards.base import Action, Stage
 from app.review.types import RiskLevel
+from app.schemas.knowledge import RetrievalSummary, RetrievedDocument
 from app.schemas.memory import MemorySummary
 
 if TYPE_CHECKING:
@@ -115,6 +116,7 @@ class GuardSummary(BaseModel):
     review_task_id: str | None = None
     reused_review_id: str | None = None
     memory: MemorySummary | None = None
+    retrieval: RetrievalSummary | None = None
 
 
 class ChatResponse(OpenAIModel):
@@ -206,7 +208,8 @@ def summarize_guard_context(
     guard_ms = sum(result.latency_ms for result in ctx.results)
     decision = forced_decision or Action.worst(*(result.action for result in ctx.results))
     input_blocked = any(
-        result.action is Action.BLOCK and result.stage in (Stage.INPUT, Stage.DLP, Stage.PROMPT)
+        result.action is Action.BLOCK
+        and result.stage in (Stage.INPUT, Stage.DLP, Stage.PROMPT, Stage.RETRIEVAL)
         for result in ctx.results
     )
     pii_checked = any(result.guard == "dlp.pii" for result in ctx.results)
@@ -226,8 +229,23 @@ def summarize_guard_context(
         redacted_input=redacted_input,
         redactions=redactions,
         memory=_memory_summary(ctx),
+        retrieval=_retrieval_summary(ctx),
     )
 
+
+
+def _retrieval_summary(ctx: GuardContext) -> RetrievalSummary | None:
+    for result in ctx.results:
+        if result.guard == "retrieval.search":
+            finding = result.findings[0] if result.findings else {}
+            return RetrievalSummary(
+                retrieved=finding.get("retrieved", 0), removed=finding.get("removed", 0),
+                docs=[
+                    RetrievedDocument(id=doc["id"][:8], title=doc["title"])
+                    for doc in ctx.retrieved_docs
+                ],
+            )
+    return None
 
 
 def _memory_summary(ctx: GuardContext) -> MemorySummary | None:

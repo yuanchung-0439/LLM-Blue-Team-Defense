@@ -15,6 +15,7 @@ from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, 
 from typing import Any
 
 from app.guards.base import Action, BaseGuard, Stage
+from app.guards.output.citation import CitationStreamFilter
 from app.guards.prompt.template import strip_delimiter_echo
 from app.pipeline.context import GuardContext
 from app.pipeline.decision import Decision
@@ -33,7 +34,7 @@ __all__ = [
     "FINAL_ONLY_GUARDS", "REFUSAL", "SentenceBuffer", "completed_stream", "guarded_stream", "sse",
 ]
 
-FINAL_ONLY_GUARDS: frozenset[str] = frozenset({"output.moderation"})
+FINAL_ONLY_GUARDS: frozenset[str] = frozenset({"output.moderation", "output.citation"})
 _BOUNDARY = re.compile(r"[。！？!?；;\n]|\.(?=\s)")
 
 
@@ -70,6 +71,8 @@ def sse(chunk: ChatChunk, *, final_summary: bool = False) -> str:
     data["x_guard"].setdefault("redactions", None)
     if chunk.x_guard.memory is not None:
         data["x_guard"]["memory"] = chunk.x_guard.memory.model_dump(mode="json")
+    if not final_summary:
+        data["x_guard"].pop("retrieval", None)
     if final_summary:
         data["choices"][0]["finish_reason"] = None
     return f'data: {json.dumps(data, ensure_ascii=False, separators=(",", ":"))}\n\n'
@@ -187,6 +190,10 @@ async def guarded_stream(
     """產生 OpenAI SSE，保留已送出的文字供斷線稽核。"""
     fast = [g for g in guards.get(Stage.OUTPUT, ()) if g.name not in FINAL_ONLY_GUARDS]
     checker = _SentenceChecker(ctx, fast, policy)
+    citation_filter = CitationStreamFilter(ctx) if (
+        any(g.name == "output.citation" for g in guards.get(Stage.OUTPUT, ()))
+        and policy.enabled("output.citation")
+    ) else None
     buffer = SentenceBuffer()
     usage: dict[str, int] = {}
     finished = False
@@ -204,6 +211,8 @@ async def guarded_stream(
                 out, content = await checker.check(sentence)
                 if out is not None:
                     break
+                if citation_filter is not None:
+                    content = citation_filter.push(content)
                 if content:
                     yield sse(_chunk(ctx, model, ChunkDelta(content=content)))
                     sent += content
@@ -214,6 +223,8 @@ async def guarded_stream(
 
         if out is None and (tail := strip_delimiter_echo(buffer.flush())):
             out, content = await checker.check(tail)
+            if citation_filter is not None and out is None:
+                content = citation_filter.push(content)
             if content:
                 yield sse(_chunk(ctx, model, ChunkDelta(content=content)))
                 sent += content
@@ -222,6 +233,10 @@ async def guarded_stream(
             ctx.llm_output = checker.raw
             out = await Pipeline(guards, policy).run_output(ctx)
 
+        if citation_filter is not None and not out.blocked:
+            if pending := citation_filter.push("", final=True):
+                yield sse(_chunk(ctx, model, ChunkDelta(content=pending)))
+                sent += pending
         ctx.usage = {**(ctx.usage or {}), **usage}
         if out.blocked:
             ctx.llm_output = sent

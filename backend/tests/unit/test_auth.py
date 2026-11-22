@@ -30,6 +30,11 @@ class FakeSession:
         return self.values.pop(0) if self.values else None
 
 
+    async def execute(self, statement: object) -> SimpleNamespace:
+        row = await self.scalar(statement)
+        return SimpleNamespace(one_or_none=lambda: row)
+
+
 def test_password_hash_round_trip_and_bcrypt_limit() -> None:
     hashed = hash_password("測試密碼-安全")
 
@@ -90,12 +95,14 @@ async def test_gateway_accepts_sha256_api_key() -> None:
         id=uuid4(), tenant_id=uuid4(), user_id=uuid4(), key_hash=hash_api_key(key)
     )
 
-    caller = await get_caller(token=key, session=FakeSession(record))  # type: ignore[arg-type]
+    session = FakeSession((record, "analyst"))
+    caller = await get_caller(token=key, session=session)  # type: ignore[arg-type]
 
     assert caller == AuthenticatedCaller(
         user_id=str(record.user_id),
         tenant_id=str(record.tenant_id),
         api_key_id=str(record.id),
+        role="analyst",
     )
 
 

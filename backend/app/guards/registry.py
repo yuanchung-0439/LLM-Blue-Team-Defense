@@ -13,6 +13,8 @@ from app.guards.base import BaseGuard, Stage
 from app.guards.dlp.keyword import KeywordGuard
 from app.guards.memory.write import MemoryWriteGuard
 from app.guards.output.keyword import OutputKeywordGuard
+from app.guards.retrieval.search import RetrievalSearchGuard
+from app.knowledge.ingest import injection_guard
 
 __all__ = ["discover_guard_classes", "load_all_guards"]
 
@@ -73,4 +75,7 @@ async def load_all_guards(
         if isinstance(memory_guard, MemoryWriteGuard):
             memory_guard.pii = loaded.get("dlp.pii")
             memory_guard.injection = loaded.get("prompt.injection")
+    for retrieval in by_stage.get(Stage.RETRIEVAL, ()):
+        if isinstance(retrieval, RetrievalSearchGuard):
+            retrieval.injection = injection_guard(by_stage)
     return by_stage
