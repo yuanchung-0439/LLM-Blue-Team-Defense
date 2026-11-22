@@ -111,6 +111,22 @@ class PromptInjectionGuard(BaseGuard):
                 logger.warning("GUARD_MODELS_ENABLED=false：prompt.injection 不載入模型、一律放行")
             self._loaded = True
 
+    async def score_text(self, text: str) -> float:
+        """共用已載入的分類器，分段取最高分，不呼叫 Judge。"""
+        await self.load()
+        scorers = [scorer for scorer in (self._pg, self._deberta, self._zh) if scorer is not None]
+        if not scorers and settings.guard_models_enabled:
+            raise RuntimeError("未載入注入偵測模型")
+        chunks = split_chunks(prepare_text(text), InjectionConfig().chunk_chars)
+
+        def score_chunks() -> float:
+            scores = [_max_score(chunks, scorer) for scorer in scorers]
+            if any(not 0.0 <= score <= 1.0 for score in scores):
+                raise ValueError("注入分數超出範圍")
+            return max(scores, default=0.0)
+
+        return await asyncio.to_thread(score_chunks)
+
     async def check(self, ctx: GuardContext, cfg: dict[str, Any]) -> GuardResult:
         conf = self.parse_config(cfg)
         assert isinstance(conf, InjectionConfig)

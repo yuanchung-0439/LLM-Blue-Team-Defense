@@ -12,6 +12,7 @@ import { EvalRun } from "@/pages/EvalRun"
 import EventDetail from "@/pages/EventDetail"
 import Events from "@/pages/Events"
 import Flywheel from "@/pages/Flywheel"
+import Knowledge from "@/pages/Knowledge"
 import Login from "@/pages/Login"
 import Playground from "@/pages/Playground"
 import Policies from "@/pages/Policies"
@@ -72,10 +73,10 @@ export default function AppRouter() {
           <Route path="events/:requestId" element={<EventDetail />} />
           <Route path="review" element={<Review />} />
           <Route path="flywheel" element={<Flywheel />} />
+          <Route path="knowledge" element={<Knowledge />} />
         </Route>
         <Route path="policies" element={<Policies />} />
         <Route path="dictionaries" element={<Dictionaries />} />
-        <Route path="knowledge" element={<Placeholder title="知識庫" />} />
         <Route path="eval" element={<Eval />} />
         <Route path="eval/runs/:id" element={<EvalRun />} />
         <Route path="eval/compare" element={<EvalCompare />} />

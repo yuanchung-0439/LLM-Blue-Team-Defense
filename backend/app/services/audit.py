@@ -171,7 +171,8 @@ async def _redact_finding(value: Any) -> Any:
 
 async def _guard_row(request_id: str, result: GuardResult, index: int) -> GuardResultRow:
     direction = (
-        result.stage.value if result.stage in (Stage.OUTPUT, Stage.MEMORY) else "input"
+        result.stage.value
+        if result.stage in (Stage.OUTPUT, Stage.MEMORY, Stage.RETRIEVAL) else "input"
     )
     reasons = [await redact_for_storage(reason) or "" for reason in result.reasons]
     error = next(
@@ -234,6 +235,6 @@ def _decimal(value: object) -> Decimal | None:
 
 def _request_cost(model: str, usage: Mapping[str, object]) -> Decimal | None:
     """本地模型成本固定為 0；遠端模型沿用 LiteLLM 提供的成本。"""
-    if model.startswith(("ollama/", "local/")):
+    if model.startswith(("ollama/", "ollama_chat/", "local/")):
         return Decimal("0")
     return _decimal(usage.get("cost_usd"))

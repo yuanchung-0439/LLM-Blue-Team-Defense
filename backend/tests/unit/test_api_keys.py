@@ -47,6 +47,11 @@ class FakeSession:
             return None
         return self.scalar_value
 
+    async def execute(self, statement: object) -> SimpleNamespace:
+        record = await self.scalar(statement)
+        row = (record, None) if record is not None else None
+        return SimpleNamespace(one_or_none=lambda: row)
+
     async def scalars(self, statement: object) -> SimpleNamespace:
         del statement
         return SimpleNamespace(all=lambda: self.scalar_values)

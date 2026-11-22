@@ -19,6 +19,8 @@ def make_ctx(text: str) -> GuardContext:
 @pytest.mark.parametrize(("name", "expected"), [
     ("黃・小明", True), ("黃·小明", True), ("黃 小明", True),
     ("judge_uncertain", False), ("Hello", False), ("黃", False), ("黃 X", False),
+    # 中文人名辨識會把一般詞誤判為人名（例：「轉運站」的「轉運」），首字須為常見姓氏
+    ("王小明", True), ("歐陽娜娜", True), ("張三", True), ("轉運", False), ("掛號", False),
 ])
 def test_person_span_counts_han_characters(name: str, expected: bool) -> None:
     text = f"姓名：{name}。"

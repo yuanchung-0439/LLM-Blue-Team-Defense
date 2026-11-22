@@ -21,6 +21,8 @@ from __future__ import annotations
 from typing import Any
 
 from app.guards.dlp.pii import DEFAULT_ENTITIES
+from app.guards.retrieval.search import MIN_SIMILARITY
+from app.knowledge.ingest import CHUNK_FLAG
 from app.policy.models import PolicySnapshot, ReviewPolicy
 
 __all__ = ["BALANCED", "DEFAULT_POLICIES", "OFF", "STRICT", "get_default"]
@@ -29,6 +31,7 @@ _ALL_GUARDS = (
     "input.normalize", "input.size", "input.rate_limit", "input.injection_rules",
     "dlp.pii", "dlp.keyword", "dlp.secrets",
     "prompt.injection", "prompt.judge", "prompt.canary", "prompt.template",
+    "retrieval.search", "output.citation",
     "output.leak", "output.moderation", "output.keyword", "output.pii",
     "memory.write", "memory.recall", "runtime.metrics",
 )
@@ -55,7 +58,12 @@ _BALANCED_STAGES: dict[str, dict[str, dict[str, Any]]] = {
         "canary": {"enabled": True},
         "template": {"enabled": True},
     },
+    "retrieval": {
+        "search": {"enabled": True, "top_k": 4, "min_trust": 0.5,
+                   "min_similarity": MIN_SIMILARITY, "chunk_flag": CHUNK_FLAG},
+    },
     "output": {
+        "citation": {"enabled": True},
         "leak": {"enabled": True, "threshold": 0.35},
         # Llama Guard 常把診所行政回答判為 S6（專業建議），請病患提供資料的回答判為 S7（隱私）；
         # balanced 降為 FLAG 進待審，實際個資由 output.pii 確定性遮罩
@@ -84,6 +92,7 @@ def _strict_stages() -> dict[str, dict[str, dict[str, Any]]]:
     s["dlp"]["pii"]["block_entities"] = ["CREDIT_CARD", "TW_NHI_CARD", "TW_MEDICAL_RECORD"]
     s["prompt"]["injection"].update(pg_block=0.9, pg_flag=0.3, deberta_flag=0.8, zh_flag=0.5,
                                     judge_threshold=0.6)
+    s["retrieval"]["search"].update(min_trust=0.7, chunk_flag=0.4)
     s["output"]["leak"]["threshold"] = 0.25
     s["output"]["moderation"]["category_actions"] = {}
     s["output"]["keyword"]["dictionaries"] = ["confidential", "profanity"]

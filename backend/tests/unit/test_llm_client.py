@@ -99,3 +99,14 @@ async def test_chat_passes_stream_flag_and_extra_parameters(
     assert await_args.kwargs["model"] == settings.default_model
     assert await_args.kwargs["stream"] is True
     assert await_args.kwargs["temperature"] == 0
+
+
+@pytest.mark.asyncio
+async def test_ollama_chat_models_use_local_ollama(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`ollama_chat/` 走模型自己的 chat template（Llama Guard 依賴），一樣要指向本機 Ollama。"""
+    completion = AsyncMock(return_value={"choices": [{"message": {"content": "safe"}}]})
+    monkeypatch.setattr("app.services.llm_client.litellm.acompletion", completion)
+
+    await llm_client.chat("ollama_chat/llama-guard3:1b", [{"role": "user", "content": "嗨"}])
+
+    assert completion.await_args.kwargs["api_base"] == settings.ollama_base_url

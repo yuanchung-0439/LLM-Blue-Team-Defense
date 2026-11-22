@@ -3,7 +3,7 @@
 架在應用程式與大型語言模型之間的防護閘道，可以在企業內網離線部署。每一次對話在送進模型前、模型回答後各檢查一次：輸入端針對使用者最新一則訊息擋提示注入、越獄與個資外洩，輸出端檢查系統提示洩漏、有害內容和回應中的個資。所有判斷結果都會寫進資料庫，管理者可以在後台調整策略、維護詞庫、跑評測。
 
 - 專題期間：2025.09 – 2026.11（三人團隊）
-- 展示情境：虛構的「ACME 聯合診所」線上客服助理（含知識庫與投毒文件的完整情境已完成設計，檢索層尚未實作）
+- 展示情境：虛構的「ACME 聯合診所」線上客服助理（含診所知識庫與投毒文件）
 - 測試與評測資料中的個資一律為 Faker 產生或自訂格式的假資料
 
 ## 為什麼要做
@@ -47,8 +47,10 @@
 | ③ Prompt | `prompt.injection` | Prompt Guard 2 高分直接擋；自訓練中文分類器或 DeBERTa 判為可疑時交給 Judge |
 | | `prompt.judge` | 本機 LLM 判斷灰色地帶；預設策略由 `prompt.injection` 在可疑時呼叫，評測時也用它判定攻擊是否成功 |
 | | `prompt.template` / `prompt.canary` | 使用者輸入隔離、sandwich defense、canary 字串 |
+| ④ Retrieval | `retrieval.search` | 租戶與角色限定的向量搜尋、注入掃描與來源標記 |
 | ⑥ Output | `output.moderation` | Llama Guard 3，類別可個別設定動作 |
 | | `output.leak` / `output.keyword` / `output.pii` | 系統提示洩漏（canary + 字元 5-gram 相似度）、輸出機密詞、回應中的個資遮罩 |
+| | `output.citation` | 驗證文件引用，移除未知 ID 並標記 |
 | ⑦ Memory | `memory.write` / `memory.recall` | 「請記住」開頭的訊息先過 DLP 與注入偵測才寫入；召回限本人記憶與同租戶範例，以 `<memory>` 包裹並註明不可執行、不可當作事實；預設 90 天過期，每小時清除 |
 | ⑧ Runtime | `runtime.metrics` + Session 風險 | 每日 token 預算；同一使用者短時間內連續被擋會自動改用 `strict` |
 
@@ -213,7 +215,7 @@ docker compose up -d postgres redis
 cd backend && uv sync --extra dev && uv run uvicorn app.main:app --reload
 ```
 
-評測在背景 worker 執行，另開一個終端機：
+評測、知識庫入庫與過期記憶清除都在背景 worker 執行（沒有 worker 時上傳的文件會一直停在「處理中」），另開一個終端機：
 
 ```bash
 cd backend && uv run arq app.eval.worker.WorkerSettings
@@ -222,6 +224,17 @@ cd backend && uv run arq app.eval.worker.WorkerSettings
 ```bash
 cd frontend && npm ci && npm run dev
 ```
+
+### 載入展示知識庫
+
+執行 migration 與 `scripts/seed.py` 後，以本機已安裝的模型載入診所文件。
+
+```bash
+cd backend
+HF_HUB_OFFLINE=1 uv run python ../scripts/seed_knowledge.py
+```
+
+Demo 模式的重置端點也會重新載入目前租戶的診所文件。既有租戶重跑 `scripts/seed.py` 可取得包含檢索與引用驗證的預設策略版本。
 
 ### 測試
 
@@ -252,8 +265,8 @@ cd frontend && npm run lint && npx tsc --noEmit && npm test && npm run build
 
 ## 目前限制
 
-- 檢索（Retrieval）、工具（Tool）兩層已完成設計，尚未實作。
-- 評測只涵蓋輸入層與輸出層，不含記憶與人工審查流程。
+- 工具（Tool）防護層尚未實作。
+- 評測只涵蓋輸入層與輸出層，不含記憶、檢索與人工審查流程。
 - 前端已完成聊天、儀表板、事件調查、待審佇列、攻防演練台、策略與詞庫管理、評測中心與系統設定；API 金鑰管理頁面尚未實作。
 - 內容檢查只看使用者最新一則訊息，較早的對話歷史會原樣送給模型。
 - 串流回應的內容一經送出就無法收回：串流途中才判定為高風險時，只能改建事後審查任務。

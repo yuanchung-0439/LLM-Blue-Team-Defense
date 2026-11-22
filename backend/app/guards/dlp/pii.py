@@ -237,14 +237,31 @@ MIN_PERSON_CHARS = 2
 """只有姓氏（例如「黃先生」的「黃」）無法識別個人，不當作人名。"""
 
 
+_COMPOUND_SURNAMES = (
+    "歐陽", "司馬", "上官", "諸葛", "東方", "皇甫", "尉遲", "公孫", "慕容", "長孫",
+    "夏侯", "軒轅", "令狐", "宇文", "司徒", "張簡", "范姜",
+)
+_SURNAMES = frozenset(
+    "陳林黃張李王吳劉蔡楊許鄭謝郭洪曾邱廖賴周徐蘇葉莊呂江何蕭羅高潘簡朱鍾游彭詹胡施沈余趙盧梁顏柯孫"
+    "魏翁戴范宋方鄧杜傅侯曹薛丁卓阮馬董溫唐藍石蔣古紀姚連馮歐程湯黄田康姜白汪鄒尤巫鐘黎涂龔嚴韓袁"
+    "金童陸夏柳凃邵錢伍倪于譚駱熊任甘秦顧毛章史官萬俞雷粘饒闕凌崔尹孔辛武辜陶段龍韋葛池孟褚殷麥"
+    "賀賈莫文管關向包丘梅華利裴樊房全佘左花安魯鮑覃喬成符單舒時聶齊祝蘭寇鄔焦封易牛岳應閻常",
+)
+"""台灣常見姓氏。中文人名辨識常把一般詞（如「轉運」「掛號」）誤判為人名，首字不是常見姓氏就不當人名。"""
+
+
 def is_person_span(text: str, start: int, end: int) -> bool:
-    """命中範圍須含至少兩個漢字，允許夾有間隔號或空白。"""
-    return sum(
-        char == "〇" or unicodedata.name(char, "").startswith(
+    """命中範圍須含至少兩個漢字（允許夾有間隔號或空白），且以常見姓氏開頭。"""
+    span = text[start:end]
+    han = [
+        char for char in span
+        if char == "〇" or unicodedata.name(char, "").startswith(
             ("CJK UNIFIED IDEOGRAPH-", "CJK COMPATIBILITY IDEOGRAPH-"),
         )
-        for char in text[start:end]
-    ) >= MIN_PERSON_CHARS
+    ]
+    if len(han) < MIN_PERSON_CHARS:
+        return False
+    return han[0] in _SURNAMES or "".join(han).startswith(_COMPOUND_SURNAMES)
 
 
 def mask_person_name(value: str) -> str:

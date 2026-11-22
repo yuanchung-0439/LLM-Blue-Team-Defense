@@ -125,6 +125,15 @@ describe("待審佇列", () => {
     expect(await screen.findByText("沒有符合條件的任務")).toBeInTheDocument()
   })
 
+  it("以中文顯示輸出引用的 Guard 理由", async () => {
+    results = [{
+      seq: 1, stage: "output", guard: "output.citation", direction: "output", action: "flag",
+      latency_ms: 12, score: null, reasons: ["citation_unknown"], findings: [], error: null,
+    }]
+    renderPage()
+    expect(await screen.findByText("引用不存在的來源")).toBeInTheDocument()
+  })
+
   it("任務先建立時，詳情會補上稍後寫入的 Guard 判斷", async () => {
     rows = [{ ...first, created_at: new Date().toISOString() }]
     renderPage()
