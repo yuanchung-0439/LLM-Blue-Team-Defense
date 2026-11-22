@@ -22,7 +22,7 @@ logger = logging.getLogger(__name__)
 class ModerationConfig(GuardConfig):
     """Llama Guard 3 模型與重試設定。"""
 
-    model: str = "ollama/llama-guard3:1b"
+    model: str = "ollama_chat/llama-guard3:1b"
     max_retries: int = Field(default=0, ge=0)
     timeout: float = Field(default=10.0, gt=0)
     category_actions: dict[str, Action] = Field(default_factory=dict)

@@ -161,3 +161,10 @@ async def test_category_actions_downgrade_and_take_worst(
                                            {"category_actions": {"S6": "flag"}})
 
     assert result.action is expected
+
+
+def test_default_model_uses_chat_template() -> None:
+    """LiteLLM 的 `ollama/` 會繞過 Llama Guard 的 chat template，一般停車說明也會被判為 S2。"""
+    from app.guards.output.moderation import ModerationConfig
+
+    assert ModerationConfig().model == "ollama_chat/llama-guard3:1b"

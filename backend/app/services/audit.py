@@ -235,6 +235,6 @@ def _decimal(value: object) -> Decimal | None:
 
 def _request_cost(model: str, usage: Mapping[str, object]) -> Decimal | None:
     """本地模型成本固定為 0；遠端模型沿用 LiteLLM 提供的成本。"""
-    if model.startswith(("ollama/", "local/")):
+    if model.startswith(("ollama/", "ollama_chat/", "local/")):
         return Decimal("0")
     return _decimal(usage.get("cost_usd"))
