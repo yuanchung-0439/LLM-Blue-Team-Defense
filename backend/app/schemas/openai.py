@@ -240,9 +240,12 @@ def _retrieval_summary(ctx: GuardContext) -> RetrievalSummary | None:
             finding = result.findings[0] if result.findings else {}
             return RetrievalSummary(
                 retrieved=finding.get("retrieved", 0), removed=finding.get("removed", 0),
+                # 同一份文件可能命中多個分塊，來源清單依文件去重並保留順序
                 docs=[
-                    RetrievedDocument(id=doc["id"][:8], title=doc["title"])
-                    for doc in ctx.retrieved_docs
+                    RetrievedDocument(id=doc_id[:8], title=title)
+                    for doc_id, title in dict.fromkeys(
+                        (doc["id"], doc["title"]) for doc in ctx.retrieved_docs
+                    )
                 ],
             )
     return None
