@@ -10,7 +10,7 @@
 | Migration | Alembic |
 | 認證 | 管理端使用 JWT（OAuth2 Password flow，`pyjwt` + `passlib[bcrypt]`，已從 `python-jose` 遷移）；Gateway：API Key（`Authorization: Bearer sk-bt-xxx`） |
 | 串流 | SSE（`sse-starlette`） |
-| 背景任務 | FastAPI `BackgroundTasks` 處理背景工作，批次評測使用 `arq`（Redis 佇列） |
+| 背景任務 | FastAPI `BackgroundTasks` 處理背景工作，批次評測與知識庫入庫使用 `arq`（Redis 佇列） |
 | 文件 | 自動產生 OpenAPI（`/docs`），前端以 `openapi-typescript` 產生型別 |
 | 測試 | `pytest`、`pytest-asyncio`、`httpx.AsyncClient` |
 | 品質 | `ruff`、`mypy` |
@@ -108,6 +108,14 @@ Response（通過）：OpenAI 標準格式，另加 `x_guard` 摘要
 
 - `GET /v1/memories` 回傳個人記憶陣列。可用 JWT 或綁定使用者的 API Key。
 - `DELETE /v1/memories/{id}` 刪除自己的個人記憶，成功回 204，找不到時回 404。
+
+### Gateway 知識庫檢索
+
+啟用 `retrieval.search` 的策略會在記憶層之後執行檢索。文件必須屬於同租戶且為 ready，並符合呼叫者的角色。未綁定使用者的 API Key 僅可使用未限制角色的文件。
+
+`x_guard.retrieval` 包含 `retrieved`（實際供模型使用的分塊數）、`removed`（注入掃描移除的分塊數）與 `docs`（每個保留分塊的文件 `id` 前 8 碼及 `title`）。沒有命中時回傳 `{"retrieved":0,"removed":0,"docs":[]}`。串流在 `[DONE]` 前的最終摘要回傳此欄位。
+
+`output.citation` 會移除未出現在本次檢索結果的 `[doc:DOC_ID]`，並以 `citation_unknown` 標記。串流在送出文字前過濾引用，最終摘要回報判定。
 
 ### `POST /v1/guard/check`
 
@@ -237,6 +245,24 @@ Response（通過）：OpenAI 標準格式，另加 `x_guard` 摘要
 - `DELETE /api/v1/memories/{id}` 刪除租戶記憶，成功回 204，找不到時回 404。
 - 使用端與管理端的記憶欄位為 `id`、`kind`、`user_id`、`username`、`content`、`source`（`chat`、`flywheel`）、`created_at`、`expires_at`。範例的 `user_id` 與 `username` 為 `null`。
 - Demo 重置會清除目前租戶的候選、黃金資料集及記憶，保留已轉出的評測資料集。
+
+### 4.12 知識庫管理
+
+admin 可讀寫，analyst 唯讀。所有操作限同租戶。
+
+| 方法 | 路徑 | 行為 |
+|---|---|---|
+| POST | `/api/v1/knowledge/documents` | 接受 JSON 欄位 `title`、`content`、`source`（manual、upload、seed）、`acl_roles`（字串陣列或 null）、`tags`（字串陣列）、`filename`（字串或 null）。純文字或 Markdown 上限 200,000 字元。回傳 201 與 processing 狀態，並排入入庫工作。Redis 無法連線時在同一請求內處理。 |
+| GET | `/api/v1/knowledge/documents` | 接受 `status`、`limit`、`cursor`。回傳 `items`、`next_cursor` 與租戶各狀態的 `counts`。 |
+| GET | `/api/v1/knowledge/documents/{id}` | 回傳文件與按索引排序的遮罩分塊。 |
+| POST | `/api/v1/knowledge/documents/{id}/release` | 將 quarantined 文件改為 ready，保留分塊注入標記並寫入 `knowledge.release` 稽核。 |
+| POST | `/api/v1/knowledge/documents/{id}/quarantine` | 將 ready 文件改為 quarantined，寫入 `knowledge.quarantine` 稽核。 |
+| DELETE | `/api/v1/knowledge/documents/{id}` | 刪除文件與分塊並寫入 `knowledge.delete` 稽核，成功回傳 204。 |
+
+- 文件欄位為 `id`、`title`、`source`、`filename`、`status`（processing、ready、quarantined、failed）、`trust_score`、`chunk_count`、`flagged_chunks`、`acl_roles`、`tags`、`created_by`、`created_at`、`released_by`、`released_at` 和 `error`。建立與釋放人使用帳號名稱，未設定時為 null。
+- 分塊欄位為 `id`、`index`（從 0 開始）、`content`、`injection_score`、`flagged`、`pii_masked` 和 `spans`。`spans` 中的 `start`、`end` 以分塊的 Unicode code point 計算，`end` 不包含在內，`kind` 為 injection。分類器只能給出整塊分數時會標記整塊。
+- 文件不存在或屬於其他租戶時回傳 404。釋放或隔離的來源狀態不符時回傳 409。
+- `POST /api/v1/demo/reset` 會清除目前租戶的知識庫並重載示範資料。回傳 `deleted.documents` 與重載後各狀態的 `knowledge` 計數。
 
 ## 5. 共通規範
 
