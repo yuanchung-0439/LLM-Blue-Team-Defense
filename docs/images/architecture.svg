@@ -112,12 +112,13 @@
 <text x="1056" y="428" font-family="'SFMono-Regular',Menlo,Consolas,monospace" font-size="12" font-weight="600" fill="#e6f4ff" text-anchor="start">Prompt Guard 2 86M</text>
 <text x="1056" y="450" font-family="'SFMono-Regular',Menlo,Consolas,monospace" font-size="12" font-weight="600" fill="#e6f4ff" text-anchor="start">DeBERTa v3 injection</text>
 <text x="1056" y="472" font-family="'SFMono-Regular',Menlo,Consolas,monospace" font-size="12" font-weight="600" fill="#e6f4ff" text-anchor="start">zh mDeBERTa（自訓練）</text>
-<rect x="1040" y="508" width="210" height="132" rx="12" fill="url(#card)" stroke="#35556d" stroke-width="1.4" stroke-dasharray="6 5"/>
-<rect x="1054" y="521" width="3" height="16" rx="1.5" fill="#6f93ad"/>
-<text x="1064" y="534" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="15" font-weight="700" fill="#6f93ad" text-anchor="start">規劃中</text>
-<text x="1056" y="560" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#9cc3dc" text-anchor="start">④ Retrieval：文件信任、間接注入</text>
-<text x="1056" y="580" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#9cc3dc" text-anchor="start">⑤ Tool：工具白名單、人工確認</text>
-<text x="1056" y="600" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#9cc3dc" text-anchor="start">（已完成設計，尚未實作）</text>
+<rect x="1040" y="508" width="210" height="132" rx="12" fill="url(#card)" stroke="#1aa6c9" stroke-width="1.4"/>
+<rect x="1054" y="521" width="3" height="16" rx="1.5" fill="#38d9f5"/>
+<text x="1064" y="534" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="15" font-weight="700" fill="#38d9f5" text-anchor="start">④ Retrieval 知識庫</text>
+<text x="1056" y="560" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#9cc3dc" text-anchor="start">入庫：遮罩、注入評分、隔離</text>
+<text x="1056" y="580" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#9cc3dc" text-anchor="start">檢索：租戶、角色、信任過濾</text>
+<text x="1056" y="600" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#9cc3dc" text-anchor="start">逐塊移除注入、來源引用檢查</text>
+<text x="1056" y="620" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="12" font-weight="400" fill="#9cc3dc" text-anchor="start">⑤ Tool：設計完成，實作中</text>
 <rect x="272" y="690" width="346" height="112" rx="12" fill="url(#card)" stroke="#4c3a86" stroke-width="1.4"/>
 <rect x="286" y="703" width="3" height="16" rx="1.5" fill="#a78bfa"/>
 <text x="296" y="716" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="15" font-weight="700" fill="#a78bfa" text-anchor="start">PostgreSQL 16 + pgvector</text>
