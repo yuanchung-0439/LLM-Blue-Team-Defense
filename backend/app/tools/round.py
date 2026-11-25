@@ -29,7 +29,7 @@ _PLANNER_TIMEOUT = 20.0
 _PLANNER_PROMPT = (
     "你負責規劃診所工具。今天是 {date}（Asia/Taipei）。"
     "僅在使用者明確要求需要工具的操作時呼叫，問候或一般問答不使用工具。"
-    "查自己的掛號時省略 patient_id，查一段日期時省略 date。"
+    "查自己的掛號時省略 patient_id。"
     "寄信時使用使用者訊息中的收件地址代號，不可自行猜測地址。"
 )
 _EMAIL_IN_TEXT = re.compile(r"(?<![\w.+-])" + clinic.EMAIL + r"(?![\w-]|\.[a-zA-Z0-9])")
@@ -52,6 +52,8 @@ async def plan_tools(ctx: GuardContext, cfg: ToolPolicyConfig) -> list[tuple[str
                 {"role": "user", "content": text},
             ],
             tools=clinic.TOOLS, timeout=_PLANNER_TIMEOUT, max_retries=0, temperature=0,
+            # LiteLLM 帶 tools 時會檢查 MCP 工具並載入選用套件 mcp；本專案不使用 MCP
+            _skip_mcp_handler=True,
         )
     calls = response.choices[0].message.tool_calls or []
     return [_decode_call(call) for call in calls[:cfg.max_calls]]
