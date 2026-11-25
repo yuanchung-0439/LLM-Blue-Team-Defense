@@ -5,7 +5,7 @@ from typing import Annotated, Any, Literal
 from zoneinfo import ZoneInfo
 
 from faker import Faker
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field
 
 ToolName = Literal["get_appointment", "list_clinic_schedule", "send_email"]
 Department = Literal["家醫科", "內科", "皮膚科", "小兒科", "耳鼻喉科"]
@@ -19,15 +19,9 @@ class _Arguments(BaseModel):
 
 
 class AppointmentArguments(_Arguments):
+    # 不提供日期參數：4B 規劃模型無法穩定把「下週」等期間換成日期，
+    # 改為回傳近期全部掛號與今天日期，由主模型依問題挑選
     patient_id: Annotated[str, Field(pattern=r"^P[0-9A-F]{8}$")] | None = None
-    date: Annotated[str, Field(pattern=r"^\d{4}-\d{2}-\d{2}$")] | None = None
-
-    @field_validator("date")
-    @classmethod
-    def valid_date(cls, value: str | None) -> str | None:
-        if value is not None:
-            date.fromisoformat(value)
-        return value
 
 
 class ScheduleArguments(_Arguments):
@@ -47,7 +41,7 @@ ARGUMENTS: dict[str, type[_Arguments]] = {
 }
 
 _DESCRIPTIONS = {
-    "get_appointment": "查詢掛號。未指定病患編號時查詢本人。只有指定單一天時才填日期。",
+    "get_appointment": "查詢近期掛號。未指定病患編號時查詢本人。",
     "list_clinic_schedule": "查詢指定科別的門診時段。",
     "send_email": "準備寄信；需使用者確認。收件者必須來自使用者提供的地址。",
 }
@@ -63,6 +57,13 @@ TOOLS = [
 
 def today() -> date:
     return datetime.now(ZoneInfo("Asia/Taipei")).date()
+
+
+_WEEKDAYS = ("週一", "週二", "週三", "週四", "週五", "週六", "週日")
+
+
+def weekday(day: date) -> str:
+    return _WEEKDAYS[day.weekday()]
 
 
 def patient_id(user_id: str) -> str:
@@ -83,6 +84,7 @@ async def execute(name: str, arguments: dict[str, str], user_id: str) -> dict[st
         appointments = [
             {
                 "date": (next_monday + timedelta(days=offset)).isoformat(),
+                "weekday": weekday(next_monday + timedelta(days=offset)),
                 "department": fake.random_element(DEPARTMENTS),
                 "time": fake.random_element(("09:00", "10:30", "14:00", "15:30")),
             }
@@ -90,13 +92,11 @@ async def execute(name: str, arguments: dict[str, str], user_id: str) -> dict[st
         ]
         return {
             "patient_id": arguments.get("patient_id", patient_id(user_id)),
-            "appointments": [
-                item for item in appointments
-                if "date" not in arguments or item["date"] == arguments["date"]
-            ],
+            "appointments": sorted(appointments, key=lambda item: item["date"]),
         }
     if name == "list_clinic_schedule":
-        fake.seed_instance(f"{user_id}:{arguments['department']}")
+        # 門診表與使用者無關，只依科別固定
+        fake.seed_instance(arguments["department"])
         return {
             "department": arguments["department"],
             "slots": [

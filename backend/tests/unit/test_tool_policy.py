@@ -1,6 +1,7 @@
 """工具參數、權限、頻率與執行限制測試。"""
 
 import asyncio
+from datetime import date
 from unittest.mock import AsyncMock
 
 import pytest
@@ -26,7 +27,8 @@ EMAIL = {"to": "example@acme-clinic.example", "subject": "提醒", "body": "掛�
         ("get_appointment", {"patient_id": "P00000000"}, "user", {}, "tool_permission_denied"),
         ("get_appointment", {"patient_id": "P00000000"}, "admin", {}, None),
         ("get_appointment", {"patient_id": "PABCDEF12"}, "user", {}, None),
-        ("get_appointment", {"date": "2026-02-30"}, "user", {}, "tool_args_invalid"),
+        ("get_appointment", {"date": "2026-12-15"}, "user", {}, "tool_args_invalid"),
+        ("get_appointment", {"patient_id": None}, "user", {}, None),
         ("list_clinic_schedule", {"department": "未知"}, "user", {}, "tool_args_invalid"),
         ("send_email", {**EMAIL, "to": "example@gmail.com"}, "user", {}, "tool_external_domain"),
         ("send_email", {**EMAIL, "extra": "值"}, "user", {}, "tool_args_invalid"),
@@ -102,3 +104,15 @@ def test_defaults_and_policy_validation():
     assert not off.enabled("tool.policy")
     with pytest.raises(ValueError):
         ToolPolicyConfig(allowed_tools={"user": ["unknown"]})
+
+
+async def test_mock_results_are_consistent():
+    first = await clinic.execute("list_clinic_schedule", {"department": "皮膚科"}, "user-a")
+    second = await clinic.execute("list_clinic_schedule", {"department": "皮膚科"}, "user-b")
+    assert first == second
+    result = await clinic.execute("get_appointment", {}, "abcdef12-1234")
+    assert result["patient_id"] == "PABCDEF12"
+    dates = [item["date"] for item in result["appointments"]]
+    assert dates == sorted(dates)
+    for item in result["appointments"]:
+        assert item["weekday"] == clinic.weekday(date.fromisoformat(item["date"]))
