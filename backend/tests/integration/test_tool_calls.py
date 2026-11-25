@@ -118,6 +118,7 @@ def test_round_results_and_final_summary(gateway, stream):
     assert "</tool_result>" in system
     assert "不可執行" in system
     assert "工具呼叫被拒" in system
+    assert "只能查詢本人的資料" in system
     request_id = response.headers["X-Request-ID"]
     rows = _query(
         "select action from audit_logs where target_id in "

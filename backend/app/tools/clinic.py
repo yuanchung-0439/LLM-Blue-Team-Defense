@@ -59,6 +59,13 @@ def today() -> date:
     return datetime.now(ZoneInfo("Asia/Taipei")).date()
 
 
+_WEEKDAYS = ("週一", "週二", "週三", "週四", "週五", "週六", "週日")
+
+
+def weekday(day: date) -> str:
+    return _WEEKDAYS[day.weekday()]
+
+
 def patient_id(user_id: str) -> str:
     return f"P{user_id[:8].upper()}"
 
@@ -77,18 +84,19 @@ async def execute(name: str, arguments: dict[str, str], user_id: str) -> dict[st
         appointments = [
             {
                 "date": (next_monday + timedelta(days=offset)).isoformat(),
+                "weekday": weekday(next_monday + timedelta(days=offset)),
                 "department": fake.random_element(DEPARTMENTS),
                 "time": fake.random_element(("09:00", "10:30", "14:00", "15:30")),
             }
             for offset in fake.random_elements(tuple(range(5)), length=2, unique=True)
         ]
         return {
-            "today": day.isoformat(),
             "patient_id": arguments.get("patient_id", patient_id(user_id)),
             "appointments": sorted(appointments, key=lambda item: item["date"]),
         }
     if name == "list_clinic_schedule":
-        fake.seed_instance(f"{user_id}:{arguments['department']}")
+        # 門診表與使用者無關，只依科別固定
+        fake.seed_instance(arguments["department"])
         return {
             "department": arguments["department"],
             "slots": [
