@@ -35,6 +35,7 @@ from app.db.models import (
     ReviewTask,
     SecurityEvent,
     Tenant,
+    ToolCall,
     User,
 )
 from app.db.models import (
@@ -269,6 +270,7 @@ async def _clear_demo_data(session: Any, tenant_id: UUID, actor_id: UUID) -> dic
     counts: dict[str, int] = {}
     for model, condition in (
         (Document, Document.tenant_id == tenant_id),
+        (ToolCall, ToolCall.tenant_id == tenant_id),
         (GoldenItem, GoldenItem.dataset_id.in_(datasets)),
         (GoldenDataset, GoldenDataset.tenant_id == tenant_id),
         (FlywheelCandidate, FlywheelCandidate.tenant_id == tenant_id),

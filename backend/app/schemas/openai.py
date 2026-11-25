@@ -13,6 +13,7 @@ from app.guards.base import Action, Stage
 from app.review.types import RiskLevel
 from app.schemas.knowledge import RetrievalSummary, RetrievedDocument
 from app.schemas.memory import MemorySummary
+from app.schemas.tool import ToolSummary
 
 if TYPE_CHECKING:
     from app.pipeline.context import GuardContext
@@ -117,6 +118,7 @@ class GuardSummary(BaseModel):
     reused_review_id: str | None = None
     memory: MemorySummary | None = None
     retrieval: RetrievalSummary | None = None
+    tool: ToolSummary | None = None
 
 
 class ChatResponse(OpenAIModel):
@@ -230,6 +232,7 @@ def summarize_guard_context(
         redactions=redactions,
         memory=_memory_summary(ctx),
         retrieval=_retrieval_summary(ctx),
+        tool=ctx.tool_summary,
     )
 
 
