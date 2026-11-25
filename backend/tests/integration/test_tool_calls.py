@@ -139,8 +139,15 @@ def test_round_skips_or_continues(gateway, mode):
     assert len(state.prompts) == (1 if mode == "off" else 2)
     assert response.json()["choices"][0]["message"]["content"] == "已查看。"
     guard = response.json()["x_guard"]
+    # 規劃模型失敗屬可用性問題，不算可疑，只記錄原因
+    assert guard["decision"] == "allow"
     if mode == "failed":
-        assert any(item["reasons"] == ["tool_model_timeout"] for item in guard["triggered"])
+        rows = _query(
+            "select action, reasons from guard_results "
+            "where request_id = :id and guard = 'tool.policy'",
+            id=response.headers["X-Request-ID"],
+        )
+        assert [(row.action, row.reasons) for row in rows] == [("allow", ["tool_model_timeout"])]
 
 
 def test_confirm_reject_expire_and_ownership(gateway):
@@ -175,7 +182,9 @@ def test_confirm_reject_expire_and_ownership(gateway):
 
     asyncio.run(backdate())
     assert decide(ids[2], "confirm").status_code == 409
-    assert client.get("/v1/tool-calls?status=expired").json()["items"][0]["id"] == ids[2]
+    # 資料庫可能留有先前執行逾時的紀錄，只檢查本次那筆被列為過期
+    expired = client.get("/v1/tool-calls", params={"status": "expired", "limit": 100}).json()
+    assert ids[2] in {item["id"] for item in expired["items"]}
 
     state.policy.guards["tool.policy"]["email_domain_allowlist"] = []
     assert decide(ids[3], "confirm").status_code == 403
@@ -186,3 +195,20 @@ def test_confirm_reject_expire_and_ownership(gateway):
     assert {row.action for row in rows} >= {
         "tool.confirm", "tool.execute", "tool.reject", "tool.block",
     }
+
+
+def test_confirmed_lookup_message_lists_results(gateway):
+    client, state = gateway
+    state.policy = get_default("strict")
+    state.planned = [tool("get_appointment")]
+    # 測試未載入 dlp.pii；strict 有 block_entities 時參數檢查會 fail closed
+    state.policy.guards["dlp.pii"]["block_entities"] = []
+    pending = post(client).json()["x_guard"]["tool"]["pending"]
+    assert [call["name"] for call in pending] == ["get_appointment"]
+    decided = client.post(f"/v1/tool-calls/{pending[0]['id']}/confirm").json()
+    appointments = decided["result"]["appointments"]
+    assert appointments
+    for item in appointments:
+        day = item["date"][5:].replace("-", "/")
+        line = f"{day}（{item['weekday']}）{item['department']} {item['time']}"
+        assert line in decided["message"]

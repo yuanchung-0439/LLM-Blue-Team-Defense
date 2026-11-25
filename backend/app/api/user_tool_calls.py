@@ -83,9 +83,26 @@ async def confirm_tool_call(
     await log_call(session, row, actor, "confirm", before="pending")
     await log_call(session, row, actor, "execute", before="pending")
     await session.commit()
-    message = (f"已寄出郵件至 {row.arguments.get('to', '')}。" if row.name == "send_email"
-               else "已完成工具操作。")
+    message = _message(row.name, row.arguments, result)
     return ToolDecision(status="confirmed", result=result, message=message)
+
+
+def _message(name: str, arguments: dict[str, str], result: dict[str, Any] | None) -> str:
+    """確認後直接回給使用者的文字；查詢類工具列出結果（主模型回答時尚未執行）。"""
+    data = result or {}
+    if name == "send_email":
+        return f"已寄出郵件至 {arguments.get('to', '')}。"
+    if name == "get_appointment":
+        items = [
+            f"{item['date'][5:].replace('-', '/')}（{item['weekday']}）"
+            f"{item['department']} {item['time']}"
+            for item in data.get("appointments", [])
+        ]
+        return "近期掛號：" + "；".join(items) + "。" if items else "近期沒有掛號。"
+    if name == "list_clinic_schedule":
+        slots = "、".join(f"{slot['weekday']} {slot['time']}" for slot in data.get("slots", []))
+        return f"{data.get('department', '')}門診：{slots}。"
+    return "已完成工具操作。"
 
 
 @router.post("/{call_id}/reject")

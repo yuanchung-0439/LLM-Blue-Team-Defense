@@ -117,7 +117,8 @@ async def run_tool_round(ctx: GuardContext, guard: ToolPolicyGuard) -> None:
         calls = await plan_tools(ctx, cfg)
     except Exception as error:
         reason = "tool_model_timeout" if isinstance(error, TimeoutError) else "tool_model_error"
-        verdicts.append(guard.result(Action.FLAG, reasons=[reason]))
+        # 規劃模型失敗是可用性問題而非攻擊跡象：照常回答，只記錄原因，不計入可疑
+        verdicts.append(guard.result(Action.ALLOW, reasons=[reason]))
         calls = []
     if calls:
         await _run_calls(ctx, guard, cfg, calls, summary, verdicts)

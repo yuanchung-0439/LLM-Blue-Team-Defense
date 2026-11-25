@@ -48,7 +48,7 @@
 | | `prompt.judge` | 本機 LLM 判斷灰色地帶；預設策略由 `prompt.injection` 在可疑時呼叫，評測時也用它判定攻擊是否成功 |
 | | `prompt.template` / `prompt.canary` | 使用者輸入隔離、sandwich defense、canary 字串 |
 | ④ Retrieval | `retrieval.search` | 租戶與角色限定的向量搜尋、注入掃描與來源標記 |
-| ⑤ Tool | `tool.policy` | 伺服器定義的模擬診所工具；逐一檢查角色白名單、本人權限、參數格式、參數個資與收件網域，重複呼叫與頻率上限；寄信需使用者在聊天頁確認 |
+| ⑤ Tool | `tool.policy` | 伺服器定義的模擬診所工具（查掛號、門診表、寄信）；逐一檢查角色白名單、本人權限、參數格式、參數個資與收件網域，限制重複呼叫與頻率；寄信在聊天頁以確認卡由本人確認後才執行 |
 | ⑥ Output | `output.moderation` | Llama Guard 3，類別可個別設定動作 |
 | | `output.leak` / `output.keyword` / `output.pii` | 系統提示洩漏（canary + 字元 5-gram 相似度）、輸出機密詞、回應中的個資遮罩 |
 | | `output.citation` | 驗證文件引用，移除未知 ID 並標記 |
