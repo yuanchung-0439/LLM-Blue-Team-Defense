@@ -15,6 +15,7 @@ from app.db.models.identity import (
 from app.db.models.knowledge import Document, DocumentChunk
 from app.db.models.memory import Memory
 from app.db.models.review import ReviewTask
+from app.db.models.tool import ToolCall
 
 __all__ = [
     "ApiKey",
@@ -41,5 +42,6 @@ __all__ = [
     "ReviewTask",
     "SecurityEvent",
     "Tenant",
+    "ToolCall",
     "User",
 ]

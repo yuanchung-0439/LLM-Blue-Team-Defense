@@ -542,6 +542,7 @@ dependencies = [
     { name = "asyncpg" },
     { name = "bcrypt" },
     { name = "detect-secrets" },
+    { name = "faker" },
     { name = "fastapi" },
     { name = "httpx" },
     { name = "jinja2" },
@@ -567,7 +568,6 @@ dependencies = [
 
 [package.optional-dependencies]
 dev = [
-    { name = "faker" },
     { name = "ipykernel" },
     { name = "mypy" },
     { name = "nbclient" },
@@ -585,7 +585,7 @@ requires-dist = [
     { name = "asyncpg", specifier = ">=0.30" },
     { name = "bcrypt", specifier = ">=4.2" },
     { name = "detect-secrets", specifier = ">=1.5" },
-    { name = "faker", marker = "extra == 'dev'", specifier = ">=37" },
+    { name = "faker", specifier = ">=37" },
     { name = "fastapi", specifier = ">=0.115" },
     { name = "httpx", specifier = ">=0.28" },
     { name = "ipykernel", marker = "extra == 'dev'", specifier = ">=6.29" },

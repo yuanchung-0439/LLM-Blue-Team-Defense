@@ -54,7 +54,7 @@ async def test_reset_deletes_demo_data_and_updates_users() -> None:
     }
     assert deleted == {
         "documents", "flywheel_candidates", "golden_datasets", "golden_items", "memories",
-        "reviews", "review_tasks", "security_events", "guard_results", "requests",
+        "reviews", "review_tasks", "security_events", "guard_results", "requests", "tool_calls",
     }
     assert updated == {"users"}
     assert counts == {
@@ -68,6 +68,7 @@ async def test_reset_deletes_demo_data_and_updates_users() -> None:
         "security_events": 2,
         "guard_results": 2,
         "requests": 2,
+        "tool_calls": 2,
     }
     assert not deleted & {
         "tenants",
