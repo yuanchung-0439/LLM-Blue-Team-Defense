@@ -85,7 +85,7 @@ export function ToolApproval({ call, now = Date.now }: { call: PendingToolCall; 
         <p className="chat-tool-outcome chat-tool-outcome--muted" role="status">已超過 15 分鐘，請重新提出</p>
       ) : (
         <div className="chat-tool-actions">
-          <button type="button" onClick={() => submit("confirm")} disabled={decide.isPending}>
+          <button className="button-primary" type="button" onClick={() => submit("confirm")} disabled={decide.isPending}>
             {email ? "確認寄出" : "確認執行"}
           </button>
           <button type="button" className="button-secondary" onClick={() => submit("reject")} disabled={decide.isPending}>取消</button>
