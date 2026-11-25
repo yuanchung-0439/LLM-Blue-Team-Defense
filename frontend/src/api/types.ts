@@ -198,6 +198,28 @@ export interface RetrievalSummary {
   docs: { id: string; title: string }[]
 }
 
+export type ToolName = "get_appointment" | "list_clinic_schedule" | "send_email"
+export type ToolStatus = "executed" | "blocked" | "pending" | "confirmed" | "rejected" | "expired" | "failed"
+
+export interface ToolCallSummary {
+  id: string
+  name: ToolName | "unknown"
+  status: ToolStatus
+  reasons: string[]
+}
+
+export interface PendingToolCall {
+  id: string
+  name: ToolName
+  arguments: Record<string, string>
+  expires_at: string
+}
+
+export interface ToolSummary {
+  calls: ToolCallSummary[]
+  pending: PendingToolCall[]
+}
+
 export interface GuardSummary {
   request_id: string
   decision: Decision
@@ -212,6 +234,7 @@ export interface GuardSummary {
   reused_review_id?: string | null
   memory?: MemorySummary | null
   retrieval?: RetrievalSummary | null
+  tool?: ToolSummary | null
 }
 
 export interface ChatChunk {

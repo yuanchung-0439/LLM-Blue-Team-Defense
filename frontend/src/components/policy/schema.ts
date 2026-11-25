@@ -95,6 +95,12 @@ const FIELD_LABELS: Record<string, string> = {
   daily_token_budget: "每日 token 預算",
   category_actions: "類別動作對應",
   mode: "模式",
+  allowed_tools: "各角色可用工具",
+  email_domain_allowlist: "允許的收件網域",
+  max_calls: "每回合最多工具呼叫",
+  repeat_limit: "10 分鐘內同參數上限",
+  max_retries: "最大重試次數",
+  require_confirmation: "需使用者確認的工具",
 }
 
 export const GUARD_LABELS: Record<string, string> = {
@@ -109,10 +115,15 @@ export const GUARD_LABELS: Record<string, string> = {
   "prompt.judge": "LLM-as-Judge",
   "prompt.canary": "Canary 標記",
   "prompt.template": "輸入隔離模板",
+  "retrieval.search": "知識庫檢索（信任分數、注入掃描）",
+  "tool.policy": "工具防護（白名單、權限、參數、確認）",
+  "output.citation": "來源引用檢查",
   "output.leak": "系統提示洩漏",
   "output.moderation": "內容安全（Llama Guard）",
   "output.keyword": "輸出關鍵字",
   "output.pii": "輸出個資遮罩",
+  "memory.write": "記憶寫入",
+  "memory.recall": "記憶召回",
   "runtime.metrics": "用量與 token 預算",
 }
 

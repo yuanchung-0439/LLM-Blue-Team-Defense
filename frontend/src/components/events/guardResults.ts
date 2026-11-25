@@ -1,4 +1,5 @@
 import type { Decision, GuardResultResponse } from "@/api/types"
+import { TOOL_REASONS } from "@/components/chat/toolLabels"
 import type { GuardFinding, GuardResultView } from "@/components/pipeline/GuardResultCard"
 
 const retrievalReasons = new Map([
@@ -6,6 +7,7 @@ const retrievalReasons = new Map([
   ["embedding_unavailable", "向量服務無法使用"],
 ])
 const citationReasons = new Map([["citation_unknown", "引用不存在的來源"]])
+const toolReasons = new Map(Object.entries(TOOL_REASONS))
 
 function toFinding(value: unknown): GuardFinding[] {
   if (typeof value !== "object" || value == null || Array.isArray(value)) return []
@@ -22,7 +24,8 @@ function toFinding(value: unknown): GuardFinding[] {
 
 export function toCardResult(result: GuardResultResponse): GuardResultView {
   const labels = result.guard === "retrieval.search" ? retrievalReasons
-    : result.guard === "output.citation" ? citationReasons : undefined
+    : result.guard === "output.citation" ? citationReasons
+      : result.guard === "tool.policy" ? toolReasons : undefined
   return {
     ...result,
     action: result.action as Decision,
