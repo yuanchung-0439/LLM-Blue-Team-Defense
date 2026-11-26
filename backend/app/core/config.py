@@ -21,6 +21,8 @@ class Settings(BaseSettings):
     ollama_base_url: str = "http://localhost:11434"
     default_model: str = "ollama/breeze2:8b"
     embedding_model: str = "ollama/bge-m3"
+    tool_model: str = "ollama_chat/qwen3:4b-instruct"
+    """`ollama/` 不套用對話模板，實測連「你好」都會呼叫工具；工具規劃一律走 `ollama_chat/`。"""
     judge_model: str = "ollama/qwen3:4b-instruct"
     chat_temperature: float = 0.3
     """呼叫端未指定 temperature 時的預設值；breeze2:8b 在預設 0.8 時較常複誦分隔標記。"""

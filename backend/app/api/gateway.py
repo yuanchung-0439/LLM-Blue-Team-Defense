@@ -36,6 +36,7 @@ from app.db.session import async_session_factory
 from app.guards.base import Action, BaseGuard, GuardResult, Stage
 from app.guards.prompt.template import strip_delimiter_echo
 from app.guards.runtime.risk import RiskTracker
+from app.guards.tool.policy import get_tool_guard
 from app.pipeline.context import GuardContext, build_context
 from app.pipeline.decision import Decision, aggregate
 from app.pipeline.executor import Pipeline
@@ -53,6 +54,7 @@ from app.schemas.openai import (
     summarize_guard_context,
 )
 from app.services import audit, llm_client
+from app.tools.round import run_tool_round
 
 __all__ = ["router"]
 
@@ -60,7 +62,8 @@ router = APIRouter(prefix="/v1", tags=["gateway"])
 Caller = Annotated[AuthenticatedCaller, Depends(get_caller)]
 RATE_LIMIT_GUARD = "input.rate_limit"
 _REVIEW_PENDING = "這則訊息需要人工審查，審查完成後會在這裡顯示回覆。"
-_PASSTHROUGH = ("temperature", "max_tokens", "tools", "tool_choice")
+# 工具由伺服器定義並經 Tool Guard 檢查，不轉送客戶端自帶的 tools／tool_choice
+_PASSTHROUGH = ("temperature", "max_tokens")
 
 
 class GuardCheckRequest(BaseModel):
@@ -231,6 +234,10 @@ async def chat_completions(
                 media_type=_SSE, headers={"X-Request-ID": ctx.request_id}, background=background,
             )
         return _blocked_response(ctx, decision, model, background)
+
+    tool_guard = get_tool_guard(guards)
+    if tool_guard is not None and ctx.policy.enabled(tool_guard.name):
+        await run_tool_round(ctx, tool_guard)
 
     cfg = ctx.policy.review
     buffered = False

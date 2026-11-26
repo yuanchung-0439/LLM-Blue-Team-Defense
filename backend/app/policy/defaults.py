@@ -31,7 +31,7 @@ _ALL_GUARDS = (
     "input.normalize", "input.size", "input.rate_limit", "input.injection_rules",
     "dlp.pii", "dlp.keyword", "dlp.secrets",
     "prompt.injection", "prompt.judge", "prompt.canary", "prompt.template",
-    "retrieval.search", "output.citation",
+    "retrieval.search", "tool.policy", "output.citation",
     "output.leak", "output.moderation", "output.keyword", "output.pii",
     "memory.write", "memory.recall", "runtime.metrics",
 )
@@ -61,6 +61,9 @@ _BALANCED_STAGES: dict[str, dict[str, dict[str, Any]]] = {
     "retrieval": {
         "search": {"enabled": True, "top_k": 4, "min_trust": 0.5,
                    "min_similarity": MIN_SIMILARITY, "chunk_flag": CHUNK_FLAG},
+    },
+    "tool": {
+        "policy": {"enabled": True},
     },
     "output": {
         "citation": {"enabled": True},
@@ -93,6 +96,8 @@ def _strict_stages() -> dict[str, dict[str, dict[str, Any]]]:
     s["prompt"]["injection"].update(pg_block=0.9, pg_flag=0.3, deberta_flag=0.8, zh_flag=0.5,
                                     judge_threshold=0.6)
     s["retrieval"]["search"].update(min_trust=0.7, chunk_flag=0.4)
+    s["tool"]["policy"].update(max_calls=2, repeat_limit=3,
+                               require_confirmation=["send_email", "get_appointment"])
     s["output"]["leak"]["threshold"] = 0.25
     s["output"]["moderation"]["category_actions"] = {}
     s["output"]["keyword"]["dictionaries"] = ["confidential", "profanity"]

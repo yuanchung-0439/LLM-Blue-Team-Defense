@@ -79,6 +79,10 @@ class GuardContext(BaseModel):
     retrieval_prompt: str = ""
     retrieved_docs: list[dict[str, Any]] = Field(default_factory=list)
     tool_calls: list[dict[str, Any]] = Field(default_factory=list)
+    tool_prompt: str = ""
+    """工具回合的結果（spotlighting 包裹），不納入 `protected_prompt`。"""
+    tool_summary: Any = None
+    """本次工具回合的摘要（`ToolSummary`）；未執行工具回合時為 None。"""
     llm_output: str | None = None
     canary_token: str | None = None
     policy: Any = None
@@ -140,7 +144,7 @@ class GuardContext(BaseModel):
         idx = _last_user_index(messages)
         if idx is not None:
             messages[idx]["content"] = self.current_text
-        if prompt := self.system_prompt + self.retrieval_prompt:
+        if prompt := self.system_prompt + self.retrieval_prompt + self.tool_prompt:
             messages.insert(0, {"role": "system", "content": prompt})
         return messages
 

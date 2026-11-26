@@ -6,9 +6,10 @@ import { Link } from "react-router-dom"
 import { streamChat, type ChatRequestBody } from "@/api/chatStream"
 import { useSystemInfo } from "@/api/hooks"
 import { MEMORIES_KEY } from "@/api/memories"
-import type { GuardSummary, UserReview } from "@/api/types"
+import type { GuardSummary, ToolSummary, UserReview } from "@/api/types"
 import { PageHeader } from "@/components/layout/PageHeader"
 import { CitationText, RetrievalSources } from "@/components/chat/RetrievalSources"
+import { ToolActivity } from "@/components/chat/ToolCalls"
 import { RedactedText } from "@/components/chat/RedactedText"
 import { codePointOffsets } from "@/components/chat/textOffsets"
 import { PersonalMemories } from "@/components/memory/PersonalMemories"
@@ -88,6 +89,7 @@ function ChatBubble({
   const text = message.displayText ?? message.text
   const memory = message.role === "assistant" ? message.guard?.memory : undefined
   const retrieval = message.role === "assistant" ? message.guard?.retrieval : undefined
+  const tool = message.role === "assistant" && message.status === "done" ? message.guard?.tool : undefined
   return (
     <article className={`chat-message chat-message--${message.role} chat-message--${message.status}`} aria-label={label}>
       {message.status === "checking" && (
@@ -111,6 +113,7 @@ function ChatBubble({
         </div>
       )}
       {retrieval && <RetrievalSources retrieval={retrieval} />}
+      {tool && <ToolActivity tool={tool} />}
       {memory?.saved && <small className="chat-message-status">已記住</small>}
       {memory && !memory.saved && memory.reason && <small className="chat-message-status">未記住：{memory.reason}</small>}
       {memory && memory.recalled > 0 && <small className="chat-message-status">參考了 {memory.recalled} 筆記憶</small>}
@@ -133,6 +136,11 @@ function ChatBubble({
   )
 }
 
+function toolCounts({ calls }: ToolSummary) {
+  const count = (status: string) => calls.filter((call) => call.status === status).length
+  return `執行 ${count("executed")}、待確認 ${count("pending")}、未執行 ${count("blocked") + count("failed")}`
+}
+
 function ProtectionPanel({ guard, canViewEvents }: { guard?: GuardSummary; canViewEvents: boolean }) {
   if (!guard) return <p className="chat-muted">送出訊息後顯示防護結果。</p>
   const redactions = guard.redactions ?? []
@@ -151,6 +159,10 @@ function ProtectionPanel({ guard, canViewEvents }: { guard?: GuardSummary; canVi
       {guard.retrieval && <>
         <h3>檢索摘要</h3>
         <p className="chat-muted">檢索 {guard.retrieval.retrieved} 段、移除 {guard.retrieval.removed} 段</p>
+      </>}
+      {guard.tool && guard.tool.calls.length > 0 && <>
+        <h3>工具呼叫</h3>
+        <p className="chat-muted">{toolCounts(guard.tool)}</p>
       </>}
       <h3>觸發的 Guard</h3>
       {guard.triggered.length ? (
@@ -235,6 +247,7 @@ export default function Chat() {
         decision: blocked ? "block" : summary.decision,
         memory: summary.memory ?? guard?.memory,
         retrieval: summary.retrieval === undefined ? guard?.retrieval : summary.retrieval,
+        tool: summary.tool === undefined ? guard?.tool : summary.tool,
         redacted_input: summary.redacted_input ?? guard?.redacted_input,
         redactions: summary.redacted_input == null && guard ? guard.redactions : summary.redactions,
       }
