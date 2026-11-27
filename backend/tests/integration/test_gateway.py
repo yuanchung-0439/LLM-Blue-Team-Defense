@@ -386,6 +386,19 @@ def test_gateway_uses_default_chat_temperature(
     assert llm.kwargs[1]["temperature"] == 0.9
 
 
+def test_gateway_passes_fallback_model(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    llm = use_llm(monkeypatch, FakeLLM())
+    monkeypatch.setattr(settings, "fallback_model", "ollama/backup:1b")
+    post(client, "門診時間？")
+    monkeypatch.setattr(settings, "fallback_model", "")
+    post(client, "門診時間？")
+
+    assert llm.kwargs[0]["fallback_model"] == "ollama/backup:1b"
+    assert llm.kwargs[1]["fallback_model"] is None
+
+
 @pytest.mark.parametrize("stream", [False, True])
 def test_output_format_cleans_reply(
     client: TestClient, monkeypatch: pytest.MonkeyPatch, stream: bool

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from typing import Any
 
 import litellm
@@ -12,6 +13,7 @@ from app.core.config import settings
 __all__ = ["chat"]
 
 DEFAULT_TIMEOUT = 60.0
+logger = logging.getLogger(__name__)
 
 
 async def chat(
@@ -56,6 +58,8 @@ async def chat(
                 )
             except Exception as error:
                 last_error = error
+                if model_index + 1 < len(models) and attempt + 1 == attempts:
+                    logger.warning("主模型 %s 呼叫失敗，改用備援模型 %s", candidate, models[-1])
                 if attempt + 1 < attempts and retry_delay:
                     await asyncio.sleep(retry_delay * (2**attempt))
 

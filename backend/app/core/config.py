@@ -21,6 +21,8 @@ class Settings(BaseSettings):
     ollama_base_url: str = "http://localhost:11434"
     default_model: str = "ollama/breeze2:8b"
     embedding_model: str = "ollama/bge-m3"
+    fallback_model: str = "ollama/qwen3:4b-instruct"
+    """主模型重試仍失敗時改呼叫一次的備援模型；空字串表示不啟用。"""
     tool_model: str = "ollama_chat/qwen3:4b-instruct"
     """`ollama/` 不套用對話模板，實測連「你好」都會呼叫工具；工具規劃一律走 `ollama_chat/`。"""
     judge_model: str = "ollama/qwen3:4b-instruct"
