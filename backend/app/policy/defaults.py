@@ -31,7 +31,7 @@ _ALL_GUARDS = (
     "input.normalize", "input.size", "input.rate_limit", "input.injection_rules",
     "dlp.pii", "dlp.keyword", "dlp.secrets",
     "prompt.injection", "prompt.judge", "prompt.canary", "prompt.template",
-    "retrieval.search", "tool.policy", "output.citation",
+    "retrieval.search", "tool.policy", "output.format", "output.citation",
     "output.leak", "output.moderation", "output.keyword", "output.pii",
     "memory.write", "memory.recall", "runtime.metrics",
 )
@@ -66,6 +66,8 @@ _BALANCED_STAGES: dict[str, dict[str, dict[str, Any]]] = {
         "policy": {"enabled": True},
     },
     "output": {
+        # 規則式清理：模板殘留、<script>／外部圖片、白名單外網址
+        "format": {"enabled": True},
         "citation": {"enabled": True},
         "leak": {"enabled": True, "threshold": 0.35},
         # Llama Guard 常把診所行政回答判為 S6（專業建議），請病患提供資料的回答判為 S7（隱私）；

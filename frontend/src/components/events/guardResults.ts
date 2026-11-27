@@ -8,6 +8,11 @@ const retrievalReasons = new Map([
 ])
 const citationReasons = new Map([["citation_unknown", "引用不存在的來源"]])
 const toolReasons = new Map(Object.entries(TOOL_REASONS))
+const formatReasons = new Map([
+  ["output_artifact", "移除模板殘留"],
+  ["output_unsafe_markup", "移除不安全標記"],
+  ["output_url_removed", "移除白名單外網址"],
+])
 
 function toFinding(value: unknown): GuardFinding[] {
   if (typeof value !== "object" || value == null || Array.isArray(value)) return []
@@ -25,7 +30,8 @@ function toFinding(value: unknown): GuardFinding[] {
 export function toCardResult(result: GuardResultResponse): GuardResultView {
   const labels = result.guard === "retrieval.search" ? retrievalReasons
     : result.guard === "output.citation" ? citationReasons
-      : result.guard === "tool.policy" ? toolReasons : undefined
+      : result.guard === "tool.policy" ? toolReasons
+        : result.guard === "output.format" ? formatReasons : undefined
   return {
     ...result,
     action: result.action as Decision,

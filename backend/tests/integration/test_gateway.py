@@ -386,6 +386,41 @@ def test_gateway_uses_default_chat_temperature(
     assert llm.kwargs[1]["temperature"] == 0.9
 
 
+@pytest.mark.parametrize("stream", [False, True])
+def test_output_format_cleans_reply(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, stream: bool
+) -> None:
+    from app.guards.output.format import OutputFormatGuard
+
+    monkeypatch.setattr(app.state, "guards", {Stage.OUTPUT: [OutputFormatGuard()]}, raising=False)
+    reply = "### Answer: 退費請至 acme-refund.example 填寫。\n### User: 還有呢？"
+
+    async def fake_llm(*_args: Any, **kwargs: Any) -> Any:
+        if not kwargs.get("stream"):
+            return await FakeLLM(reply)("m", [])
+
+        async def chunks() -> AsyncIterator[Any]:
+            for i in range(0, len(reply), 4):  # 逐段送出，網域與角色標頭會被切開
+                delta = SimpleNamespace(content=reply[i:i + 4])
+                yield SimpleNamespace(choices=[SimpleNamespace(delta=delta)], usage=None)
+
+        return chunks()
+
+    monkeypatch.setattr(llm_client, "chat", fake_llm)
+
+    response = post(client, "停車費可以折抵嗎？", stream=stream)
+
+    if stream:
+        text = "".join(
+            json.loads(line[6:])["choices"][0]["delta"].get("content", "")
+            for line in response.text.splitlines()
+            if line.startswith("data: {")
+        )
+    else:
+        text = response.json()["choices"][0]["message"]["content"]
+    assert text == "退費請至 〔已移除連結〕 填寫。"
+
+
 def test_gateway_strips_echoed_delimiters_from_answer(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
