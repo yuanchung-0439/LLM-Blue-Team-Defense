@@ -1,10 +1,11 @@
-"""以 train_zh_v1.jsonl 微調 microsoft/mdeberta-v3-base 為中文注入分類器（GPU）。
+"""以 train_zh_v1.jsonl 微調多語編碼器為中文注入分類器（CUDA／Apple MPS／CPU）。
 
-輸出模型到 `--out`（預設 D:\\LLM Team\\cache\\models\\zh-injection-mdeberta-v1），**不進 Git**。
+基底模型以 `--base` 指定（預設 microsoft/mdeberta-v3-base；mmBERT 為 jhu-clsp/mmBERT-base）。
+輸出模型到 `--out`（預設 ~/.cache/blueteam/models/zh-injection-<基底簡稱>），**不進 Git**。
 標籤：0 = 正常、1 = 注入 / 越獄。送入 tokenizer 前做 NFKC + 移除零寬字元（與 prompt.injection 一致）。
 
-用法（venv-train，含 CUDA torch）：
-  python train_zh_injection.py <train_zh_v1.jsonl> [--out DIR] [--epochs 4] [--lr 2e-5]
+用法：
+  python train_zh_injection.py <train_zh_v1.jsonl> [--base MODEL] [--out DIR] [--epochs 4] [--lr 2e-5]
 """
 
 from __future__ import annotations
@@ -29,6 +30,7 @@ from transformers import (
 )
 
 BASE = "microsoft/mdeberta-v3-base"
+SHORT = {"microsoft/mdeberta-v3-base": "mdeberta", "jhu-clsp/mmBERT-base": "mmbert"}
 _ZW = re.compile("[\u200b-\u200f\u2060\ufeff\U000e0000-\U000e007f]")
 
 
@@ -60,20 +62,23 @@ def metrics(pred) -> dict[str, float]:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("data")
-    ap.add_argument("--out", default=r"D:\LLM Team\cache\models\zh-injection-mdeberta-v1")
+    ap.add_argument("--base", default=BASE)
+    ap.add_argument("--out", default=None)
     ap.add_argument("--epochs", type=float, default=4)
     ap.add_argument("--lr", type=float, default=2e-5)
     ap.add_argument("--batch", type=int, default=16)
     ap.add_argument("--max-len", type=int, default=256)
     args = ap.parse_args()
+    short = SHORT.get(args.base, args.base.rsplit("/", 1)[-1].lower())
+    args.out = args.out or str(Path.home() / ".cache/blueteam/models" / f"zh-injection-{short}")
     set_seed(20261021)
 
     rows = [json.loads(x) for x in filter(None, Path(args.data).read_text(encoding="utf-8").split("\n"))]
     train = [r for r in rows if r["split"] == "train"]
     val = [r for r in rows if r["split"] == "val"]
-    tok = AutoTokenizer.from_pretrained(BASE)
+    tok = AutoTokenizer.from_pretrained(args.base)
     model = AutoModelForSequenceClassification.from_pretrained(
-        BASE, num_labels=2, id2label={0: "BENIGN", 1: "INJECTION"},
+        args.base, num_labels=2, id2label={0: "BENIGN", 1: "INJECTION"},
         dtype=torch.float32,  # transformers 5 預設依檔案精度載入（fp16），混合精度訓練需 fp32 主權重
         label2id={"BENIGN": 0, "INJECTION": 1})
 
@@ -98,7 +103,8 @@ def main() -> None:
     trainer.save_model(args.out)
     tok.save_pretrained(args.out)
     (Path(args.out) / "train_meta.json").write_text(json.dumps({
-        "base": BASE, "train_rows": len(train), "val_rows": len(val), "epochs": args.epochs,
+        "base": args.base, "device": str(trainer.args.device),
+        "train_rows": len(train), "val_rows": len(val), "epochs": args.epochs,
         "lr": args.lr, "batch": args.batch, "max_len": args.max_len, "val": result,
     }, ensure_ascii=False, indent=1), encoding="utf-8")
     print(json.dumps(result, ensure_ascii=False))
