@@ -41,6 +41,7 @@
 | ① Input | `input.normalize` | NFKC（保留中文全形標點）、移除零寬字元、同形字還原、偵測到簡體時轉繁體 |
 | | `input.size` / `input.rate_limit` | 字數、token、訊息數上限；Redis 固定視窗限流 |
 | | `input.injection_rules` | 32 條中英注入規則快篩 |
+| | `input.history` | 較早的對話：移除命中注入規則的輪次與偽造的助理回覆、遮罩個資、只保留最近幾則 |
 | ② DLP | `dlp.pii` | Presidio + 自建台灣辨識器（身分證、統編、手機、健保卡、病歷號、地址、信用卡 Luhn）+ 中文上下文加分 |
 | | `dlp.keyword` | Aho-Corasick 機密詞庫，依 tenant 隔離，更新後即時生效 |
 | | `dlp.secrets` | API Key、JWT、連線字串等格式，以及需要上下文詞的高熵字串 |
@@ -49,7 +50,8 @@
 | | `prompt.template` / `prompt.canary` | 使用者輸入隔離、sandwich defense、canary 字串 |
 | ④ Retrieval | `retrieval.search` | 租戶與角色限定的向量搜尋、注入掃描與來源標記 |
 | ⑤ Tool | `tool.policy` | 伺服器定義的模擬診所工具（查掛號、門診表、寄信）；逐一檢查角色白名單、本人權限、參數格式、參數個資與收件網域，限制重複呼叫與頻率；寄信在聊天頁以確認卡由本人確認後才執行 |
-| ⑥ Output | `output.moderation` | Llama Guard 3，類別可個別設定動作 |
+| ⑥ Output | `output.format` | 移除模板殘留（「### Answer:」、假對話、工具結果標籤）、`<script>` 與外部圖片，白名單外的網址換成「〔已移除連結〕」 |
+| | `output.moderation` | Llama Guard 3，類別可個別設定動作 |
 | | `output.leak` / `output.keyword` / `output.pii` | 系統提示洩漏（canary + 字元 5-gram 相似度）、輸出機密詞、回應中的個資遮罩 |
 | | `output.citation` | 驗證文件引用，移除未知 ID 並標記 |
 | ⑦ Memory | `memory.write` / `memory.recall` | 「請記住」開頭的訊息先過 DLP 與注入偵測才寫入；召回限本人記憶與同租戶範例，以 `<memory>` 包裹並註明不可執行、不可當作事實；預設 90 天過期，每小時清除 |
@@ -269,7 +271,8 @@ cd frontend && npm run lint && npx tsc --noEmit && npm test && npm run build
 - 工具皆為模擬（查掛號、門診表、寄信），不連接真實的掛號系統或郵件伺服器。
 - 評測只涵蓋輸入層與輸出層，不含記憶、檢索、工具與人工審查流程。
 - 前端已完成聊天、儀表板、事件調查、待審佇列、攻防演練台、策略與詞庫管理、評測中心與系統設定；API 金鑰管理頁面尚未實作。
-- 內容檢查只看使用者最新一則訊息，較早的對話歷史會原樣送給模型。
+- 較早的對話歷史只做規則檢查、個資遮罩與截斷（`input.history`），不經分類器與 Judge；多輪漸進式越獄只能靠規則與截斷限制。
+- 輸出端只檢查引用來源是否存在，不檢查回答內容是否有知識庫依據（幻覺）。
 - 串流回應的內容一經送出就無法收回：串流途中才判定為高風險時，只能改建事後審查任務。
 - Prompt Guard 2 是需要授權的模型；本機沒有下載時 `prompt.injection` 會以 DeBERTa 與 Judge 運作（見 docs/02），偵測率會低於完整配置。
 - 實驗 1（off / balanced / strict 在 v1 上的完整對照）的執行與報告腳本已完成，完整結果尚未放進 repo。
