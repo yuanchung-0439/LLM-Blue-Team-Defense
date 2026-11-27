@@ -12,6 +12,8 @@
 
 `input.normalize` 必須先於其他 Input Guard 執行（其餘 Guard 才看得到正規化後的文字），
 因此列在 `LEADING_GUARDS`，會在同層其他 Guard 之前單獨執行。
+`output.format` 先清理模型回答，其他輸出 Guard 才檢查清理後的文字
+（同一批平行執行的改寫會互相覆蓋）。
 `memory.recall` 同樣先於 `memory.write` 執行，避免召回本輪剛寫入的記憶。
 """
 
@@ -38,7 +40,7 @@ __all__ = [
 INPUT_STAGES: tuple[Stage, ...] = (Stage.INPUT, Stage.DLP, Stage.PROMPT)
 OUTPUT_STAGES: tuple[Stage, ...] = (Stage.OUTPUT, Stage.RUNTIME)
 """⑧ Runtime 在取得 LLM 回應與 usage 後執行（每日 token 預算）。"""
-LEADING_GUARDS: frozenset[str] = frozenset({"input.normalize", "memory.recall"})
+LEADING_GUARDS: frozenset[str] = frozenset({"input.normalize", "output.format", "memory.recall"})
 DEFAULT_TIMEOUT = 2.0
 
 
