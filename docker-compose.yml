@@ -44,7 +44,7 @@ services:
       DEFAULT_MODEL: ${DEFAULT_MODEL:-ollama/breeze2:8b}
       TOOL_MODEL: ${TOOL_MODEL:-ollama_chat/qwen3:4b-instruct}
       FALLBACK_MODEL: ${FALLBACK_MODEL:-ollama/qwen3:4b-instruct}
-      JUDGE_MODEL: ${JUDGE_MODEL:-ollama_chat/qwen3:4b-instruct}
+      JUDGE_MODEL: ${JUDGE_MODEL:-ollama/qwen3:4b-instruct}
       CHAT_TEMPERATURE: ${CHAT_TEMPERATURE:-0.3}
       HF_HOME: /root/.cache/huggingface
       HF_TOKEN: ${HF_TOKEN:-}
