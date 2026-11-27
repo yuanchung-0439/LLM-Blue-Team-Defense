@@ -101,6 +101,10 @@ const FIELD_LABELS: Record<string, string> = {
   repeat_limit: "10 分鐘內同參數上限",
   max_retries: "最大重試次數",
   require_confirmation: "需使用者確認的工具",
+  strip_artifacts: "移除模板殘留",
+  strip_unsafe_markup: "移除 script 與外部圖片",
+  remove_unlisted_urls: "移除白名單外網址",
+  url_allowlist: "允許的網址網域",
 }
 
 export const GUARD_LABELS: Record<string, string> = {
@@ -117,6 +121,7 @@ export const GUARD_LABELS: Record<string, string> = {
   "prompt.template": "輸入隔離模板",
   "retrieval.search": "知識庫檢索（信任分數、注入掃描）",
   "tool.policy": "工具防護（白名單、權限、參數、確認）",
+  "output.format": "格式清理與網址白名單",
   "output.citation": "來源引用檢查",
   "output.leak": "系統提示洩漏",
   "output.moderation": "內容安全（Llama Guard）",
