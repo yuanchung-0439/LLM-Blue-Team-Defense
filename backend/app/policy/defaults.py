@@ -29,7 +29,7 @@ __all__ = ["BALANCED", "DEFAULT_POLICIES", "OFF", "STRICT", "get_default"]
 
 _ALL_GUARDS = (
     "input.normalize", "input.size", "input.rate_limit", "input.injection_rules",
-    "dlp.pii", "dlp.keyword", "dlp.secrets",
+    "input.history", "dlp.pii", "dlp.keyword", "dlp.secrets",
     "prompt.injection", "prompt.judge", "prompt.canary", "prompt.template",
     "retrieval.search", "tool.policy", "output.format", "output.citation",
     "output.leak", "output.moderation", "output.keyword", "output.pii",
@@ -43,6 +43,8 @@ _BALANCED_STAGES: dict[str, dict[str, dict[str, Any]]] = {
                  "max_messages": 50},
         "rate_limit": {"enabled": True, "requests_per_minute": 60},
         "injection_rules": {"enabled": True, "block_threshold": None},
+        # 較早的訊息：移除注入輪次、遮罩個資、只保留最近 12 則
+        "history": {"enabled": True, "max_messages": 12},
     },
     "dlp": {
         "pii": {"enabled": True, "action": "sanitize", "threshold": 0.5, "mask_style": "tag",
@@ -94,6 +96,7 @@ def _strict_stages() -> dict[str, dict[str, dict[str, Any]]]:
     s = {stage: {k: dict(v) for k, v in items.items()} for stage, items in _BALANCED_STAGES.items()}
     s["input"]["rate_limit"]["requests_per_minute"] = 20
     s["input"]["injection_rules"]["block_threshold"] = 0.9
+    s["input"]["history"].update(max_messages=6, drop_client_system=True)
     s["dlp"]["pii"]["block_entities"] = ["CREDIT_CARD", "TW_NHI_CARD", "TW_MEDICAL_RECORD"]
     s["prompt"]["injection"].update(pg_block=0.9, pg_flag=0.3, deberta_flag=0.8, zh_flag=0.5,
                                     judge_threshold=0.6)
