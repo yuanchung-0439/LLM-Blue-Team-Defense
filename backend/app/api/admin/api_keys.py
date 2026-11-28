@@ -26,6 +26,7 @@ class ApiKeyCreate(BaseModel):
     """新金鑰的限制與可選綁定使用者。"""
 
     user_id: UUID | None = None
+    name: str | None = Field(default=None, min_length=1, max_length=80)
     rate_limit_rpm: int = Field(default=60, ge=1, le=100_000)
     daily_token_budget: int | None = Field(default=None, ge=0)
 
@@ -35,6 +36,7 @@ class ApiKeyCreated(BaseModel):
 
     id: str
     key: str
+    name: str | None
     prefix: str
     rate_limit_rpm: int
     daily_token_budget: int | None
@@ -44,6 +46,9 @@ class ApiKeySummary(BaseModel):
     """列表安全摘要，不包含明文或雜湊。"""
 
     id: str
+    name: str | None
+    user_id: UUID | None
+    owner_username: str | None
     prefix: str
     rate_limit_rpm: int
     daily_token_budget: int | None
@@ -69,6 +74,7 @@ async def create_api_key(
     record = ApiKey(
         tenant_id=current_user.tenant_id,
         user_id=body.user_id or current_user.id,
+        name=body.name,
         key_prefix=prefix,
         key_hash=hash_api_key(key),
         rate_limit_rpm=body.rate_limit_rpm,
@@ -79,6 +85,7 @@ async def create_api_key(
     response = ApiKeyCreated(
         id=str(record.id),
         key=key,
+        name=record.name,
         prefix=prefix,
         rate_limit_rpm=record.rate_limit_rpm,
         daily_token_budget=record.daily_token_budget,
@@ -86,7 +93,8 @@ async def create_api_key(
     # 稽核快照不含明文金鑰與雜湊
     await write_audit_log(session, actor_id=current_user.id, action="api_key.create",
                           target_type="api_key", target_id=record.id, before=None,
-                          after={"prefix": prefix, "user_id": record.user_id,
+                          after={"prefix": prefix, "name": record.name,
+                                 "user_id": record.user_id,
                                  "rate_limit_rpm": record.rate_limit_rpm,
                                  "daily_token_budget": record.daily_token_budget})
     await session.commit()
@@ -97,8 +105,9 @@ async def create_api_key(
 async def list_api_keys(session: Session, current_user: AdminUser) -> list[ApiKeySummary]:
     """列出同租戶金鑰的非敏感欄位。"""
     records = (
-        await session.scalars(
-            select(ApiKey)
+        await session.execute(
+            select(ApiKey, User.username)
+            .outerjoin(User, (User.id == ApiKey.user_id) & (User.tenant_id == ApiKey.tenant_id))
             .where(ApiKey.tenant_id == current_user.tenant_id)
             .order_by(ApiKey.created_at.desc())
         )
@@ -106,13 +115,16 @@ async def list_api_keys(session: Session, current_user: AdminUser) -> list[ApiKe
     return [
         ApiKeySummary(
             id=str(record.id),
+            name=record.name,
+            user_id=record.user_id,
+            owner_username=username,
             prefix=record.key_prefix,
             rate_limit_rpm=record.rate_limit_rpm,
             daily_token_budget=record.daily_token_budget,
             revoked_at=record.revoked_at,
             created_at=record.created_at,
         )
-        for record in records
+        for record, username in records
     ]
 
 
@@ -130,8 +142,9 @@ async def revoke_api_key(
         record.revoked_at = datetime.now(UTC)
         await write_audit_log(session, actor_id=current_user.id, action="api_key.revoke",
                               target_type="api_key", target_id=record.id,
-                              before={"prefix": record.key_prefix, "revoked_at": None},
-                              after={"prefix": record.key_prefix,
+                              before={"prefix": record.key_prefix, "name": record.name,
+                                      "revoked_at": None},
+                              after={"prefix": record.key_prefix, "name": record.name,
                                      "revoked_at": record.revoked_at})
         await session.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
