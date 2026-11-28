@@ -137,7 +137,20 @@ scripts/          seed、資料集匯入、假個資產生、回歸評測、流�
 docs/             設計文件
 ```
 
-## 執行方式
+## 快速開始
+
+先在同架構的連網機器準備離線套件。Windows 執行 `powershell -ExecutionPolicy Bypass -File .\scripts\prepare_offline.ps1`；macOS 執行 `./scripts/prepare_offline.sh --export`。搬移專案與 `offline/` 後，啟動 Docker 並依平台執行。
+
+| 平台 | 啟動 | 停止 |
+|---|---|---|
+| Windows | `start.bat` | `start.bat stop` |
+| macOS／Linux | `./start.sh` | `./start.sh stop` |
+
+Apple Silicon Mac 使用主機版 Ollama（Metal），搬到另一台 Mac 時先匯入模型。Windows 全部使用容器，偵測到 NVIDIA 工具時啟用 GPU。首次啟動會產生 `.env`、初始化展示資料，並開啟 [http://localhost:5173](http://localhost:5173)。管理員帳號為 `admin`，首次初始化會顯示展示密碼。
+
+準備、搬移、模型匯入與排錯步驟見部署文件。[一鍵離線部署](docs/08-部署與開發規範.md#7-一鍵離線部署)
+
+## 開發者手動啟動
 
 ### 需求
 
