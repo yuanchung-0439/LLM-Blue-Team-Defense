@@ -85,6 +85,16 @@ async def test_score_text_skips_judge_and_registry_reuses_model():
     assert get_default("strict").cfg("retrieval.search")["chunk_flag"] == 0.4
 
 
+@pytest.mark.asyncio
+async def test_score_text_ignores_chinese_prompt_classifier():
+    # 中文分類器只以使用者訊息訓練，實測把停車資訊、檢查須知等一般文件判為 0.99 以上
+    injection = PromptInjectionGuard(
+        pg_scorer=lambda text: 0.1, deberta_scorer=lambda text: 0.2,
+        zh_scorer=lambda text: 0.99, judge=AsyncMock(),
+    )
+    assert await injection.score_text("停車場位於地下一樓，請由側門進入。") == 0.2
+
+
 async def upload(api, title, content, **kwargs):
     res = await api.post(ROOT, json={
         "title": title, "content": content, "source": "manual", "tags": [], **kwargs,
