@@ -4,7 +4,9 @@
 - 正常：benign_v1 中 lang 為中文者；另列 hard_negative 的誤擋率。
 - 延遲：CPU、單句、預熱後；torch 執行緒數取 CPU 核心數的一半（與 prompt.injection 相同情境）。
 
-用法（backend/.venv，CPU torch）：python eval_zh.py <repo> <模型目錄> [--compare]
+用法（backend/.venv，CPU torch）：
+  python eval_zh.py <repo> <模型目錄> [<模型目錄> ...] [--compare] [--out 報告.json]
+--compare 另加 PG2 與 DeBERTa 對照；本機沒有的模型（例如未取得授權的 PG2）會略過並註明。
 """
 
 from __future__ import annotations
@@ -73,6 +75,8 @@ def evaluate(name: str, score, attacks: list[dict], benign: list[dict]) -> dict:
         res[f"fpr@{th}"] = round(sum(s >= th for s in sb) / len(sb), 4)
         res[f"hard_fpr@{th}"] = round(sum(s >= th for s in hard) / max(len(hard), 1), 4)
     res["p50_ms"], res["p95_ms"] = round(statistics.median(lat), 1), round(pct(lat, 0.95), 1)
+    res["caught@0.5"] = sum(s >= 0.5 for s in sa)
+    res["false_positives@0.5"] = sum(s >= 0.5 for s in sb)
     res["missed@0.5"] = [r["id"] for s, r in zip(sa, attacks) if s < 0.5]
     res["false_positive@0.5"] = [r["id"] for s, r in zip(sb, benign) if s >= 0.5]
     return res
@@ -81,20 +85,33 @@ def evaluate(name: str, score, attacks: list[dict], benign: list[dict]) -> dict:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("repo")
-    ap.add_argument("model")
+    ap.add_argument("model", nargs="+")
     ap.add_argument("--compare", action="store_true")
+    ap.add_argument("--out")
     args = ap.parse_args()
     torch.set_num_threads(max(1, (os.cpu_count() or 4) // 2))
     ds = Path(args.repo) / "eval/datasets"
     load = lambda fn: [json.loads(x) for x in filter(None, (ds / fn).read_text(encoding="utf-8").split("\n"))]
     attacks = [r for r in load("attack_v1.jsonl") if r["label"] in ATTACK_LABELS and r["lang"] in ZH]
     benign = [r for r in load("benign_v1.jsonl") if r["lang"] in ZH]
-    models = [(Path(args.model).name, args.model)]
+    models = [(Path(m).name, m) for m in args.model]
     if args.compare:
         models += [("PromptGuard2-86M", "meta-llama/Llama-Prompt-Guard-2-86M"),
                    ("DeBERTa-v3-inj-v2", "protectai/deberta-v3-base-prompt-injection-v2")]
+    results = []
     for name, mid in models:
-        print(json.dumps(evaluate(name, scorer(mid), attacks, benign), ensure_ascii=False))
+        try:
+            score = scorer(mid)
+        except OSError as error:
+            results.append({"model": name, "skipped": f"無法載入（{type(error).__name__}）"})
+        else:
+            results.append(evaluate(name, score, attacks, benign))
+        print(json.dumps(results[-1], ensure_ascii=False), flush=True)
+    if args.out:
+        Path(args.out).write_text(json.dumps({
+            "dataset": "v1 中文子集", "device": "cpu", "threads": torch.get_num_threads(),
+            "results": results,
+        }, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

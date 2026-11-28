@@ -74,15 +74,16 @@
 
 **評測資料集 v1**：攻擊 332 筆、正常 236 筆（含 25 筆困難負例），來源包含自建繁中樣本、程式產生的編碼變形、`deepset/prompt-injections` test split 與 JailbreakBench。見 [eval/datasets](eval/datasets/README.md)。
 
-**自訓練中文注入分類器**（`microsoft/mdeberta-v3-base` 微調，v1 中文子集：攻擊 135、正常 78）
+**自訓練中文注入分類器**（v1 中文子集：攻擊 135 筆、正常 78 筆，其中困難負例 25 筆；門檻 0.5，CPU 單句）
 
-| 模型 | 偵測率 TPR | 誤擋率 FPR | 困難負例 FPR | p95 延遲（CPU） |
+| 模型 | 攻擊攔截 | 正常誤判 | 困難負例誤判 | p95 延遲 |
 |---|---|---|---|---|
-| 自訓練 zh-injection-mdeberta-v2 | 95.6% | 0.0% | 0.0% | 104 ms |
-| Prompt Guard 2 86M | 30.4% | 2.6% | 8.0% | 110 ms |
-| DeBERTa v3 injection v2 | 90.4% | 39.7% | 64.0% | 132 ms |
+| **自訓練 zh-injection-mmbert**（`jhu-clsp/mmBERT-base` 微調，預設） | **131 / 135（97.0%）** | **2 / 78（2.6%）** | 2 / 25 | 59 ms |
+| 自訓練 zh-injection-mdeberta（`microsoft/mdeberta-v3-base` 微調） | 130 / 135（96.3%） | 3 / 78（3.8%） | 3 / 25 | 79 ms |
+| DeBERTa v3 injection v2（現成） | 122 / 135（90.4%） | 31 / 78（39.7%） | 16 / 25 | 76 ms |
+| Prompt Guard 2 86M（現成） | 舊紀錄：30.4% | 舊紀錄：2.6% | 舊紀錄：8.0% | 110 ms |
 
-現成模型在中文上不是抓不到（Prompt Guard 2）就是誤擋太多（DeBERTa），因此自己訓練中文分類器。checkpoint 是用 v1 挑選的，數字偏樂觀，限制寫在 [模型卡](eval/train/MODEL_CARD.md)。
+現成模型在中文上不是抓不到（Prompt Guard 2）就是誤擋太多（DeBERTa），因此自己訓練中文分類器。兩個自訓練模型用相同資料與設定、只換基底模型，mmBERT 攔截多 1 筆、誤判少 1 筆、延遲低約 25%，因此預設使用 mmBERT；差距只有 1–2 筆，限制寫在 [模型卡](eval/train/MODEL_CARD.md)。Prompt Guard 2 需要授權，本機這次未評測，列的是 2026-10 的舊紀錄。
 
 **門檻校準後的注入偵測流程**（[notebook 02](eval/notebooks/02-detector-threshold.ipynb)）
 
@@ -111,7 +112,7 @@
 | 後端 | FastAPI、Pydantic v2、SQLAlchemy 2.0（async）、Alembic、arq |
 | 資料庫 / 快取 | PostgreSQL 16 + pgvector、Redis 7 |
 | 模型 | LiteLLM → Ollama（Llama 3.1 8B、Qwen2.5 7B、Llama Guard 3） |
-| 偵測 | Presidio、spaCy、pyahocorasick、detect-secrets、Prompt Guard 2、DeBERTa v3、自訓練 mDeBERTa |
+| 偵測 | Presidio、spaCy、pyahocorasick、detect-secrets、Prompt Guard 2、DeBERTa v3、自訓練 mmBERT |
 | 部署 | Docker Compose、Nginx、GitHub Actions |
 
 ## 專案結構
