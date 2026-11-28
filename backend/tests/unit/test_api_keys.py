@@ -19,11 +19,11 @@ class FakeSession:
         self,
         *,
         scalar: object = None,
-        scalars: list[object] | None = None,
+        rows: list[tuple[object, str | None]] | None = None,
         respect_revocation: bool = False,
     ) -> None:
         self.scalar_value = scalar
-        self.scalar_values = scalars or []
+        self.rows = rows or []
         self.respect_revocation = respect_revocation
         self.added: list[object] = []
         self.commits = 0
@@ -50,11 +50,7 @@ class FakeSession:
     async def execute(self, statement: object) -> SimpleNamespace:
         record = await self.scalar(statement)
         row = (record, None) if record is not None else None
-        return SimpleNamespace(one_or_none=lambda: row)
-
-    async def scalars(self, statement: object) -> SimpleNamespace:
-        del statement
-        return SimpleNamespace(all=lambda: self.scalar_values)
+        return SimpleNamespace(one_or_none=lambda: row, all=lambda: self.rows)
 
 
 def admin() -> SimpleNamespace:
@@ -81,21 +77,23 @@ async def test_create_returns_plaintext_once_and_stores_only_hash() -> None:
 async def test_list_exposes_prefix_but_never_hash() -> None:
     user = admin()
     record = SimpleNamespace(
-        id=uuid4(), key_prefix="sk-bt-ab12cd", rate_limit_rpm=60,
+        id=uuid4(), name=None, user_id=user.id, key_prefix="sk-bt-ab12cd", rate_limit_rpm=60,
         daily_token_budget=None, revoked_at=None, created_at=datetime.now(UTC)
     )
 
-    response = await list_api_keys(FakeSession(scalars=[record]), user)  # type: ignore[arg-type]
+    response = await list_api_keys(FakeSession(rows=[(record, "admin")]), user)  # type: ignore[arg-type]
 
     assert response[0].prefix == "sk-bt-ab12cd"
-    assert "hash" not in response[0].model_dump()
+    assert response[0].owner_username == "admin"
+    assert response[0].user_id == user.id
+    assert "key_hash" not in response[0].model_dump()
 
 
 @pytest.mark.asyncio
 async def test_revoke_sets_timestamp_and_revoked_key_is_unauthorized() -> None:
     user = admin()
     record = SimpleNamespace(id=uuid4(), tenant_id=user.tenant_id, revoked_at=None,
-                             key_prefix="sk-bt-fake00")
+                             name="門診服務", key_prefix="sk-bt-fake00")
     session = FakeSession(scalar=record, respect_revocation=True)
 
     await revoke_api_key(record.id, session, user)  # type: ignore[arg-type]

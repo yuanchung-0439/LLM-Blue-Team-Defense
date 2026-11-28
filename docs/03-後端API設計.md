@@ -39,6 +39,7 @@
 | Knowledge | `/api/v1/knowledge/*` | JWT（admin） | RAG 文件上傳、入庫掃描 |
 | Tools | `/api/v1/tools/approvals/*` | JWT | 待確認的工具呼叫 |
 | Eval | `/api/v1/eval/*` | JWT | 資料集、評測任務、結果 |
+| 管理操作稽核 | `/api/v1/audit-logs`、`/api/v1/audit-logs/facets` | JWT（admin） | 查詢管理操作與篩選選項 |
 | API Keys | `/api/v1/api-keys/*` | JWT（admin） | 發放 / 撤銷 Gateway 金鑰 |
 | Stream | `/api/v1/stream/events` | JWT | SSE 即時事件推播（儀表板用） |
 | Health | `/healthz`、`/readyz` | — | 存活 / 模型載入完成檢查 |
@@ -168,7 +169,6 @@ Response（通過）：OpenAI 標準格式，另加 `x_guard` 摘要
 | GET | `/api/v1/events/security` | 安全事件（BLOCK / FLAG） |
 | GET | `/api/v1/events/review-queue` | 待審（FLAG）佇列 |
 | POST | `/api/v1/events/security/{id}/review` | 審核結果：`true_positive` / `false_positive` / `ignore`（誤判回饋會成為評測資料） |
-| GET | `/api/v1/audit-logs` | 管理操作稽核 |
 
 ### 4.5 System
 
@@ -263,6 +263,31 @@ admin 可讀寫，analyst 唯讀。所有操作限同租戶。
 - 分塊欄位為 `id`、`index`（從 0 開始）、`content`、`injection_score`、`flagged`、`pii_masked` 和 `spans`。`spans` 中的 `start`、`end` 以分塊的 Unicode code point 計算，`end` 不包含在內，`kind` 為 injection。分類器只能給出整塊分數時會標記整塊。
 - 文件不存在或屬於其他租戶時回傳 404。釋放或隔離的來源狀態不符時回傳 409。
 - `POST /api/v1/demo/reset` 會清除目前租戶的知識庫並重載示範資料。回傳 `deleted.documents` 與重載後各狀態的 `knowledge` 計數。
+
+### 4.13 管理操作稽核
+
+兩個端點均限同租戶 admin，analyst 與 user 回傳 403。一般紀錄依操作者的租戶判斷。無操作者的系統紀錄依記憶快照的 `tenant_id` 或工具呼叫的租戶判斷，無法確認歸屬時不回傳。稽核紀錄只增不改。
+
+| 方法 | 路徑 | 說明 |
+|---|---|---|
+| GET | `/api/v1/audit-logs` | 回傳 `items` 與 `next_cursor`，按 ID 遞減。 |
+| GET | `/api/v1/audit-logs/facets` | 回傳同租戶已出現的 `actions` 與 `target_types`，各自去重並排序。 |
+
+- 列表可依 `action`、`target_type`、`actor_id`（UUID）、`since`、`until` 篩選。`action` 完全比對，結尾為 `.` 時改用前綴比對（例如 `api_key.`）。時間使用 ISO 8601，包含起訖，未指定時區時以 UTC 為準。
+- `limit` 預設 50，可填 1–200。下一頁將上一頁的 `next_cursor` 原樣帶入 `cursor`，並沿用相同篩選條件。沒有下一頁時 `next_cursor` 為 null。
+- 每筆包含 `id`、`actor_id`、`actor_username`、`action`、`target_type`、`target_id`、`before`、`after`、`created_at`。系統紀錄的操作者欄位為 null，前後快照可為 null。
+
+### 4.14 API 金鑰
+
+端點限同租戶 admin。
+
+| 方法 | 路徑 | 說明 |
+|---|---|---|
+| POST | `/api/v1/api-keys` | 接受可選的 `name`（1–80 字）、`user_id`（預設目前操作者）、`rate_limit_rpm`（預設 60）、`daily_token_budget`（預設 null，代表不限）。回傳 201，包含 `id`、`name`、`key`、`prefix`、`rate_limit_rpm`、`daily_token_budget`。明文僅在此回應提供。 |
+| GET | `/api/v1/api-keys` | 依建立時間遞減列出金鑰。摘要包含 `id`、`name`、`prefix`、`user_id`、`owner_username`、`rate_limit_rpm`、`daily_token_budget`、`created_at`、`revoked_at`，省略明文與雜湊。未命名或未綁定擁有者時對應欄位為 null。 |
+| DELETE | `/api/v1/api-keys/{key_id}` | 撤銷金鑰並回傳 204。已撤銷的金鑰仍可查詢。 |
+
+建立與撤銷的稽核快照包含用途說明。
 
 ## 5. 共通規範
 

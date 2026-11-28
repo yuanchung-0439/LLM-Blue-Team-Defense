@@ -8,6 +8,7 @@ from redis.asyncio import Redis
 from app.api import gateway, user_memories, user_reviews, user_tool_calls
 from app.api.admin import (
     api_keys,
+    audit_logs,
     auth,
     dashboard,
     demo,
@@ -68,6 +69,7 @@ app.include_router(user_tool_calls.router)
 for admin_router in (
     auth.router,
     api_keys.router,
+    audit_logs.router,
     dictionaries.router,
     events.router,
     dashboard.router,
