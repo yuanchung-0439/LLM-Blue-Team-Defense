@@ -1,8 +1,9 @@
 import { useEffect } from "react"
 import { Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom"
 
-import { PageHeader } from "@/components/layout/PageHeader"
 import { AppLayout } from "@/layouts/AppLayout"
+import ApiKeys from "@/pages/ApiKeys"
+import AuditLogs from "@/pages/AuditLogs"
 import Chat from "@/pages/Chat"
 import Dashboard from "@/pages/Dashboard"
 import Dictionaries from "@/pages/Dictionaries"
@@ -40,18 +41,14 @@ function ProtectedLayout() {
   return <AppLayout key={user.id} />
 }
 
-function Placeholder({ title }: { title: string }) {
-  return <section className="card page-placeholder"><PageHeader kicker="功能區" title={title} description="此頁面尚未實作。" /></section>
-}
-
 function IndexRedirect() {
   const user = useAuthStore((state) => state.user)
   return <Navigate to={user ? homeForRole(user.role) : "/login"} replace />
 }
 
-function SettingsRoute() {
+function AdminRoute() {
   const role = useAuthStore((state) => state.user?.role)
-  return role === "admin" ? <Settings /> : <Navigate to={role ? homeForRole(role) : "/login"} replace />
+  return role === "admin" ? <Outlet /> : <Navigate to={role ? homeForRole(role) : "/login"} replace />
 }
 
 function MonitoringRoute() {
@@ -80,8 +77,11 @@ export default function AppRouter() {
         <Route path="eval" element={<Eval />} />
         <Route path="eval/runs/:id" element={<EvalRun />} />
         <Route path="eval/compare" element={<EvalCompare />} />
-        <Route path="settings" element={<SettingsRoute />} />
-        <Route path="api-keys" element={<Placeholder title="API 金鑰" />} />
+        <Route element={<AdminRoute />}>
+          <Route path="settings" element={<Settings />} />
+          <Route path="api-keys" element={<ApiKeys />} />
+          <Route path="audit-logs" element={<AuditLogs />} />
+        </Route>
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

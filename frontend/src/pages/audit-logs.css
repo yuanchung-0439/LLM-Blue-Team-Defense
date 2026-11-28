@@ -1,0 +1,34 @@
+.audit-logs-page { display: grid; gap: 1rem; min-width: 0; }
+.audit-logs-filters { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+.audit-logs-filters label { display: grid; flex: 0 1 12rem; min-width: 0; gap: .3rem; }
+.audit-logs-page .audit-logs-filters select {
+  width: 100%;
+  padding: .5rem .65rem;
+  border: 1px solid var(--bt-border);
+  border-radius: .5rem;
+  background: var(--bt-input);
+  color: var(--bt-text);
+}
+.audit-logs-row { cursor: pointer; }
+.audit-logs-row:is(:hover, [data-expanded="true"]) { background: var(--bt-surface-raised); }
+.audit-logs-row button { padding: .3rem .55rem; }
+.audit-logs-page .audit-logs-table td:last-child { white-space: normal; overflow-wrap: anywhere; }
+.audit-logs-diff { display: grid; gap: .4rem; }
+.audit-logs-diff dl { margin: 0; }
+.audit-logs-diff dl > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 3fr);
+  gap: .5rem;
+  padding: .35rem 0;
+}
+.audit-logs-diff dd {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .75rem;
+  margin: 0;
+}
+.audit-logs-diff dt { white-space: normal; overflow-wrap: anywhere; }
+.audit-logs-diff :is(del, ins) { font-family: monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.audit-logs-before { color: var(--decision-block); }
+.audit-logs-after { color: var(--decision-allow); }
+.audit-logs-more { justify-self: start; }

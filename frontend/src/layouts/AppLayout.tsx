@@ -7,6 +7,7 @@ import {
   FlaskConical,
   Gauge,
   KeyRound,
+  ListChecks,
   LogOut,
   MessageSquareText,
   RefreshCcw,
@@ -49,6 +50,7 @@ const sections: { label: string; items: NavItem[] }[] = [
       { label: "監控儀表板", path: "/dashboard", icon: Gauge, roles: ["analyst", "admin"] },
       { label: "事件調查", path: "/events", icon: ScanSearch, roles: ["analyst", "admin"] },
       { label: "待審佇列", path: "/review", icon: Activity, roles: ["analyst", "admin"] },
+      { label: "稽核紀錄", path: "/audit-logs", icon: ListChecks, roles: ["admin"] },
     ],
   },
   {
