@@ -136,6 +136,10 @@ try {
     if (-not (Test-Path -LiteralPath (Join-Path $env:OFFLINE_DIR 'hf-cache/hub') -PathType Container)) {
         throw '缺少 HF 模型快取，請搬入 hf-cache 或先執行準備腳本。'
     }
+    New-Item -ItemType Directory -Force -Path (Join-Path $env:OFFLINE_DIR 'models') | Out-Null
+    if (-not (Test-Path -LiteralPath (Join-Path $env:OFFLINE_DIR 'models/zh-injection/config.json') -PathType Leaf)) {
+        Write-Warning '離線套件沒有中文注入分類器，將只用 DeBERTa 判斷注入。'
+    }
     if (-not (Test-Path -LiteralPath (Join-Path $env:OFFLINE_DIR 'ollama/models/manifests') -PathType Container)) {
         throw '缺少 Ollama 模型，請搬入離線套件的 ollama 目錄。'
     }

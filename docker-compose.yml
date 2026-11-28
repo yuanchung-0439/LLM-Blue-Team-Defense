@@ -48,6 +48,7 @@ services:
       CHAT_TEMPERATURE: ${CHAT_TEMPERATURE:-0.3}
       HF_HOME: /root/.cache/huggingface
       HF_TOKEN: ${HF_TOKEN:-}
+      ZH_INJECTION_MODEL: ${ZH_INJECTION_MODEL:-}
       GUARD_DEVICE: ${GUARD_DEVICE:-cpu}
       PII_SALT: ${PII_SALT:-}
       DEMO_MODE: ${DEMO_MODE:-false}

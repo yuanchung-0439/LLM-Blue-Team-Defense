@@ -42,6 +42,18 @@ try {
         -e 'JWT_SECRET=offline-preparation-placeholder-secret' -e 'PII_SALT=offline-placeholder' `
         backend python /app/download_hf_models.py
 
+    # 自訓練中文注入分類器（本機訓練產物，不在 Hugging Face 上）
+    $zhSource = if ($env:ZH_MODEL_DIR) { $env:ZH_MODEL_DIR } else { Join-Path $HOME '.cache/blueteam/models/zh-injection-mmbert' }
+    $zhTarget = Join-Path $Output 'models/zh-injection'
+    New-Item -ItemType Directory -Force -Path (Join-Path $Output 'models') | Out-Null
+    if (Test-Path -LiteralPath (Join-Path $zhSource 'config.json') -PathType Leaf) {
+        if (Test-Path -LiteralPath $zhTarget) { Remove-Item -Recurse -Force -LiteralPath $zhTarget }
+        New-Item -ItemType Directory -Force -Path $zhTarget | Out-Null
+        Get-ChildItem -LiteralPath $zhSource -File | Copy-Item -Destination $zhTarget
+    } else {
+        Write-Warning "找不到中文注入分類器 $zhSource，離線套件將只用 DeBERTa（可設定 ZH_MODEL_DIR）。"
+    }
+
     Move-Item -Force -LiteralPath $archive -Destination (Join-Path $Output 'images.tar')
     $size = (Get-ChildItem -LiteralPath $Output -Recurse -File -Force | Measure-Object Length -Sum).Sum
     Write-Host ('離線套件大小：{0:N2} GiB' -f ($size / 1GB))

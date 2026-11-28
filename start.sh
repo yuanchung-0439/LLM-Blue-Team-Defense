@@ -59,6 +59,9 @@ while IFS= read -r image; do
     docker image inspect "$image" >/dev/null 2>&1 || fail "離線套件缺少映像 $image。"
 done <<< "$images"
 [[ -d "$OFFLINE_DIR/hf-cache/hub" ]] || fail "缺少 HF 模型快取，請搬入 hf-cache 或先執行準備腳本。"
+mkdir -p "$OFFLINE_DIR/models"
+[[ -f "$OFFLINE_DIR/models/zh-injection/config.json" ]] ||
+    printf '警告：離線套件沒有中文注入分類器，將只用 DeBERTa 判斷注入。\n' >&2
 
 platform=$(uname -s)
 compose=(docker compose)

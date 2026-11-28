@@ -14,6 +14,8 @@ services:
         HTTP_PROXY: http://127.0.0.1:9
         HTTPS_PROXY: http://127.0.0.1:9
         NO_PROXY: localhost,127.0.0.1,ollama,host.docker.internal
+        # 自訓練中文注入分類器；目錄不存在時只記警告，改由 DeBERTa 判斷
+        ZH_INJECTION_MODEL: /models/zh-injection
       SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
       SEED_ANALYST_PASSWORD: ${SEED_ANALYST_PASSWORD:-}
       SEED_USER01_PASSWORD: ${SEED_USER01_PASSWORD:-}
@@ -22,6 +24,10 @@ services:
       - type: bind
         source: ${OFFLINE_DIR:-./offline}/hf-cache
         target: /root/.cache/huggingface
+      - type: bind
+        source: ${OFFLINE_DIR:-./offline}/models
+        target: /models
+        read_only: true
       - ./scripts:/app/scripts:ro
 
   worker:
@@ -31,6 +37,10 @@ services:
       - type: bind
         source: ${OFFLINE_DIR:-./offline}/hf-cache
         target: /root/.cache/huggingface
+      - type: bind
+        source: ${OFFLINE_DIR:-./offline}/models
+        target: /models
+        read_only: true
 
   frontend:
     image: blueteam-frontend:offline

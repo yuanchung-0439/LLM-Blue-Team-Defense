@@ -72,6 +72,17 @@ fi
     -e JWT_SECRET=offline-preparation-placeholder-secret -e PII_SALT=offline-placeholder \
     backend python /app/download_hf_models.py
 
+# 自訓練中文注入分類器（本機訓練產物，不在 Hugging Face 上）
+zh_source="${ZH_MODEL_DIR:-$HOME/.cache/blueteam/models/zh-injection-mmbert}"
+mkdir -p "$OFFLINE_DIR/models"
+if [[ -f "$zh_source/config.json" ]]; then
+    rm -rf "$OFFLINE_DIR/models/zh-injection"
+    mkdir -p "$OFFLINE_DIR/models/zh-injection"
+    find "$zh_source" -maxdepth 1 -type f -exec cp {} "$OFFLINE_DIR/models/zh-injection/" \;
+else
+    printf '警告：找不到中文注入分類器 %s，離線套件將只用 DeBERTa（可設定 ZH_MODEL_DIR）。\n' "$zh_source" >&2
+fi
+
 mv -f "$archive" "$OFFLINE_DIR/images.tar"
 du -sh "$OFFLINE_DIR"
 printf '請搬移同版本專案與整個 %s 目錄至相同處理器架構的目標機器。\n' "$OFFLINE_DIR"
