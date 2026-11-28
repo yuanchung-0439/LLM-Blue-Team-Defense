@@ -13,6 +13,12 @@ const formatReasons = new Map([
   ["output_unsafe_markup", "移除不安全標記"],
   ["output_url_removed", "移除白名單外網址"],
 ])
+const historyReasons = new Map([
+  ["history_injection_removed", "移除歷史中的注入輪次"],
+  ["history_pii_masked", "遮罩歷史個資"],
+  ["history_truncated", "截斷過長歷史"],
+  ["history_system_removed", "移除呼叫端 system 訊息"],
+])
 
 function toFinding(value: unknown): GuardFinding[] {
   if (typeof value !== "object" || value == null || Array.isArray(value)) return []
@@ -31,7 +37,8 @@ export function toCardResult(result: GuardResultResponse): GuardResultView {
   const labels = result.guard === "retrieval.search" ? retrievalReasons
     : result.guard === "output.citation" ? citationReasons
       : result.guard === "tool.policy" ? toolReasons
-        : result.guard === "output.format" ? formatReasons : undefined
+        : result.guard === "output.format" ? formatReasons
+          : result.guard === "input.history" ? historyReasons : undefined
   return {
     ...result,
     action: result.action as Decision,

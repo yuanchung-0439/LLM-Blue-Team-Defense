@@ -270,10 +270,7 @@ class InjectionRulesGuard(BaseGuard):
             return
         self._rules, self.source = _compile(rows), "db"
 
-    async def check(self, ctx: GuardContext, cfg: dict[str, Any]) -> GuardResult:
-        conf = self.parse_config(cfg)
-        assert isinstance(conf, InjectionRulesConfig)
-        text = ctx.current_text
+    def _hits(self, text: str) -> list[tuple[Rule, int, int]]:
         squashed = squash_cjk(text)
         hits: list[tuple[Rule, int, int]] = []
         for c in self._rules:
@@ -282,13 +279,20 @@ class InjectionRulesGuard(BaseGuard):
                 hits.append((c.rule, m.start(), m.end()))
             elif squashed != text and (m := c.regex.search(squashed)) is not None:
                 hits.append((c.rule, -1, -1))  # 只在去空白後命中，無法對應原文位置
+        return hits
+
+    def score(self, text: str) -> float:
+        """合併命中規則的分數（0 表示沒有命中），供歷史訊息檢查共用。"""
+        return _combined(self._hits(text)) if text else 0.0
+
+    async def check(self, ctx: GuardContext, cfg: dict[str, Any]) -> GuardResult:
+        conf = self.parse_config(cfg)
+        assert isinstance(conf, InjectionRulesConfig)
+        hits = self._hits(ctx.current_text)
         if not hits:
             return self.result(Action.ALLOW, score=0.0)
 
-        miss = 1.0
-        for rule, _, _ in hits:
-            miss *= 1.0 - rule.score
-        score = round(1.0 - miss, 4)
+        score = _combined(hits)
         blocked = conf.block_threshold is not None and score >= conf.block_threshold
         return self.result(
             Action.BLOCK if blocked else (conf.action or Action.FLAG),
@@ -299,6 +303,13 @@ class InjectionRulesGuard(BaseGuard):
                 for rule, s, e in hits
             ],
         )
+
+
+def _combined(hits: list[tuple[Rule, int, int]]) -> float:
+    miss = 1.0
+    for rule, _, _ in hits:
+        miss *= 1.0 - rule.score
+    return round(1.0 - miss, 4)
 
 
 def _compile(rules: tuple[Rule, ...] | list[Rule]) -> list[_Compiled]:
