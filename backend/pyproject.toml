@@ -67,6 +67,8 @@ torch = { index = "pytorch-cpu" }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# 讓 `pytest` 與 `python -m pytest` 一樣能匯入 backend/scripts
+pythonpath = ["."]
 asyncio_mode = "auto"
 markers = ["model: 需要本機模型的測試"]
 
