@@ -1,8 +1,9 @@
 """新增工具呼叫與確認紀錄。"""
 
 import sqlalchemy as sa
-from alembic import op
 from sqlalchemy.dialects import postgresql
+
+from alembic import op
 
 revision = "71f4d2a6c8e0"
 down_revision = "9b4e2f731c60"
@@ -20,9 +21,13 @@ def upgrade() -> None:
         sa.Column("name", sa.Text(), nullable=False),
         sa.Column("arguments", postgresql.JSONB(), nullable=False),
         sa.Column("status", sa.Text(), nullable=False),
-        sa.Column("reasons", postgresql.JSONB(), nullable=False, server_default=sa.text("'[]'::jsonb")),
+        sa.Column(
+            "reasons", postgresql.JSONB(), nullable=False, server_default=sa.text("'[]'::jsonb"),
+        ),
         sa.Column("result", postgresql.JSONB()),
-        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now(),
+        ),
         sa.Column("decided_at", sa.DateTime(timezone=True)),
         sa.CheckConstraint(
             "status IN ('executed','blocked','pending','confirmed','rejected','expired','failed')",
