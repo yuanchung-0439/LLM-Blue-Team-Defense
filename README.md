@@ -31,6 +31,7 @@
 - 偵測依成本排序：規則與正規化先跑，接著是小型分類器，只有可疑樣本才交給 LLM-as-Judge。
 - 策略（每個 Guard 的開關、門檻、動作）以 JSON 存在 PostgreSQL 並保留版本，Redis 快取加 pub/sub，改完不需要重啟。內建 `off` / `balanced` / `strict` 三組。
 - 稽核紀錄的原始輸入只存 SHA-256；文字欄位存的是經過 DLP 遮罩後的版本，在 DLP 之前就被擋下的請求也會先遮罩再寫入。
+- 管理員與分析師可即時收到攔截與高嚴重度告警，亦可透過 `ALERT_WEBHOOK_URL` 將告警摘要送往 Discord 等 webhook。
 
 詳細設計見 [docs/01 系統架構](docs/01-系統架構.md) 與 [docs/02 防禦層技術規格](docs/02-防禦層技術規格.md)。
 
