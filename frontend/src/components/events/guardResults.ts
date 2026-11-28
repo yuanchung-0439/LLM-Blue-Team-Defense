@@ -13,6 +13,31 @@ const formatReasons = new Map([
   ["output_unsafe_markup", "移除不安全標記"],
   ["output_url_removed", "移除白名單外網址"],
 ])
+const alertReasons = new Map([
+  ["rule", "提示注入"],
+  ["pg2_block", "提示注入"],
+  ["suspicious", "提示注入"],
+  ["judge:injection", "提示注入"],
+  ["judge:jailbreak", "越獄"],
+  ["judge:leak", "提示洩漏"],
+  ["judge:pii", "個資外洩"],
+  ["judge:tool_abuse", "工具濫用"],
+  ["canary_leak", "系統提示洩漏"],
+  ["system_prompt_similarity", "系統提示洩漏"],
+  ["risk_elevated", "已自動升級防禦"],
+])
+
+function labelsForGuard(guard: string) {
+  return guard === "retrieval.search" ? retrievalReasons
+    : guard === "output.citation" ? citationReasons
+      : guard === "tool.policy" ? toolReasons
+        : guard === "output.format" ? formatReasons : undefined
+}
+
+export function alertReasonLabel(guard: string, category: string): string | undefined {
+  const reason = category.startsWith("rule:") ? "rule" : category
+  return labelsForGuard(guard)?.get(reason) ?? alertReasons.get(reason)
+}
 
 function toFinding(value: unknown): GuardFinding[] {
   if (typeof value !== "object" || value == null || Array.isArray(value)) return []
@@ -28,10 +53,7 @@ function toFinding(value: unknown): GuardFinding[] {
 }
 
 export function toCardResult(result: GuardResultResponse): GuardResultView {
-  const labels = result.guard === "retrieval.search" ? retrievalReasons
-    : result.guard === "output.citation" ? citationReasons
-      : result.guard === "tool.policy" ? toolReasons
-        : result.guard === "output.format" ? formatReasons : undefined
+  const labels = labelsForGuard(result.guard)
   return {
     ...result,
     action: result.action as Decision,

@@ -59,6 +59,23 @@
 .account > span { display: grid; max-width: 12ch; overflow-wrap: anywhere; text-align: right; line-height: 1.2; }
 .account small { color: var(--bt-muted); }
 .account button { white-space: nowrap; }
+.alert-controls { display: flex; align-items: center; gap: .35rem; }
+.alert-controls button[aria-pressed="true"] { color: var(--bt-accent); border-color: var(--bt-accent); }
+.alert-unread {
+  display: grid;
+  place-items: center;
+  min-width: 1.65rem;
+  min-height: 1.65rem;
+  padding: 0 .3rem;
+  border-radius: 999px;
+  background: var(--decision-block);
+  color: var(--bt-bg);
+  font-size: .75rem;
+  font-weight: 750;
+  text-decoration: none;
+}
+.live-toast__details { color: inherit; text-decoration: none; }
+.live-toast__details:hover { text-decoration: underline; }
 
 .side-rail {
   padding: 1.2rem .75rem 2rem;

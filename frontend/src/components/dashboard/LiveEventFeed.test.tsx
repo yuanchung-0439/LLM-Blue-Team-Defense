@@ -1,16 +1,18 @@
-import { act, cleanup, render, screen, within } from "@testing-library/react"
+import { act, cleanup, render, screen } from "@testing-library/react"
 import { MemoryRouter } from "react-router-dom"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { LiveEventFeed } from "@/components/dashboard/LiveEventFeed"
+import { LiveEventContext, useSecurityAlerts } from "@/components/events/liveEvents"
 import { useSSE } from "@/hooks/useSSE"
 
 vi.mock("@/hooks/useSSE", () => ({ useSSE: vi.fn() }))
 
 afterEach(cleanup)
 
-function renderFeed() {
-  render(<MemoryRouter><LiveEventFeed /></MemoryRouter>)
+function Feed() {
+  const { events, status } = useSecurityAlerts(true)
+  return <MemoryRouter><LiveEventContext.Provider value={{ events, status }}><LiveEventFeed /></LiveEventContext.Provider></MemoryRouter>
 }
 
 function publish(id: number, severity = "medium") {
@@ -36,7 +38,7 @@ describe("即時事件流", () => {
   })
 
   it("只保留最新 50 筆，最新一筆置頂並連到事件詳情", () => {
-    renderFeed()
+    render(<Feed />)
     expect(useSSE).toHaveBeenCalledWith("/api/v1/stream/events", expect.anything())
 
     act(() => {
@@ -49,24 +51,12 @@ describe("即時事件流", () => {
     expect(events[49]).toHaveAttribute("href", "/events/req-2")
   })
 
-  it("只將高嚴重度事件交給即時通知", () => {
-    renderFeed()
-    act(() => {
-      publish(1)
-      publish(2, "high")
-    })
-
-    const notifications = within(screen.getByLabelText("即時通知"))
-    expect(notifications.getByRole("alert")).toHaveTextContent("類別 2")
-    expect(notifications.queryByText(/類別 1/)).not.toBeInTheDocument()
-  })
-
   it("重連時顯示提示並保留已收到的事件", () => {
-    const { rerender } = render(<MemoryRouter><LiveEventFeed /></MemoryRouter>)
+    const { rerender } = render(<Feed />)
     act(() => publish(1))
     vi.mocked(useSSE).mockReturnValue({ status: "reconnecting", error: new Error(), close: vi.fn() })
 
-    rerender(<MemoryRouter><LiveEventFeed /></MemoryRouter>)
+    rerender(<Feed />)
 
     expect(screen.getByRole("status")).toHaveTextContent("連線中斷，重試中")
     expect(screen.getByRole("link")).toHaveAttribute("href", "/events/req-1")
