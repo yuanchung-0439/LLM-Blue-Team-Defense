@@ -25,6 +25,7 @@ from transformers import (
     AutoTokenizer,
     DataCollatorWithPadding,
     Trainer,
+    TrainerCallback,
     TrainingArguments,
     set_seed,
 )
@@ -32,6 +33,14 @@ from transformers import (
 BASE = "microsoft/mdeberta-v3-base"
 SHORT = {"microsoft/mdeberta-v3-base": "mdeberta", "jhu-clsp/mmBERT-base": "mmbert"}
 _ZW = re.compile("[\u200b-\u200f\u2060\ufeff\U000e0000-\U000e007f]")
+
+
+class _ReleaseMps(TrainerCallback):
+    """MPS 會為每種輸入長度保留計算圖與快取，定期釋放避免記憶體持續成長。"""
+
+    def on_step_end(self, args, state, control, **kwargs):
+        if torch.backends.mps.is_available() and state.global_step % 25 == 0:
+            torch.mps.empty_cache()
 
 
 def prepare(text: str) -> str:
@@ -96,7 +105,9 @@ def main() -> None:
         model=model, args=targs,
         train_dataset=JsonlDataset(train, tok, args.max_len),
         eval_dataset=JsonlDataset(val, tok, args.max_len),
-        data_collator=DataCollatorWithPadding(tok), compute_metrics=metrics,
+        # 補齊到 64 的倍數：長度種類固定為少數幾種，MPS 不必為每個批次重建計算圖
+        data_collator=DataCollatorWithPadding(tok, pad_to_multiple_of=64),
+        compute_metrics=metrics, callbacks=[_ReleaseMps()],
     )
     trainer.train()
     result = trainer.evaluate()
