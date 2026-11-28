@@ -14,6 +14,7 @@ from redis.asyncio import Redis
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.alerts import schedule_alert
 from app.core.config import settings
 from app.db.models import GuardResult as GuardResultRow
 from app.db.models import Request, SecurityEvent
@@ -103,6 +104,7 @@ async def _persist_rows(
         ctx, source=source, model=model, api_key_id=api_key_id, client_ip=client_ip,
     )
     category = request.attack_category
+    severity = "high" if worst and worst.action is Action.BLOCK else "medium"
     rows: list[Any] = []
     if (ctx.usage or {}).get("stream_incomplete"):
         rows.append(await _guard_row(ctx.request_id, GuardResult(
@@ -115,7 +117,7 @@ async def _persist_rows(
         rows.append(
             SecurityEvent(
                 request_id=ctx.request_id,
-                severity="high" if worst.action is Action.BLOCK else "medium",
+                severity=severity,
                 category=category or worst.guard,
                 summary=f"{worst.guard} 判定為 {worst.action.value}",
             )
@@ -142,12 +144,13 @@ async def _persist_rows(
             "stage": worst.stage.value,
             "guard": worst.guard,
             "category": category or worst.guard,
-            "severity": "high" if worst.action is Action.BLOCK else "medium",
+            "severity": severity,
         }
         try:
             await _publish_event(payload)
         except Exception:
             logger.warning("即時安全事件發布失敗：%s", ctx.request_id, exc_info=True)
+        schedule_alert(ctx.tenant_id, ctx.request_id, severity, worst, results=ctx.results)
 
 
 async def _publish_event(payload: Mapping[str, object]) -> None:

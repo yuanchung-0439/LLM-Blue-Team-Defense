@@ -10,8 +10,10 @@ from collections.abc import AsyncIterator, Iterator
 from types import SimpleNamespace
 from typing import Any
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
+from redis.asyncio import Redis
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
@@ -21,6 +23,7 @@ from app.core.deps import AuthenticatedCaller, get_caller
 from app.db.session import async_session_factory
 from app.guards.base import Action, BaseGuard, GuardResult, Stage
 from app.guards.dlp.pii import PIIGuard, _Hit
+from app.guards.prompt.canary import CanaryGuard
 from app.guards.prompt.template import PromptTemplateGuard
 from app.main import app
 from app.pipeline.context import GuardContext
@@ -177,6 +180,125 @@ def test_input_block_skips_llm_and_returns_refusal(
     assert request_row(rid).blocked_stage == "prompt"
     events = _query("select severity from security_events where request_id = :id", id=rid)
     assert [e.severity for e in events] == ["high"]
+
+
+_WEBHOOK_URL = "https://alerts.invalid/webhook"
+
+
+@pytest.fixture
+def webhook(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
+    calls: list[dict[str, Any]] = []
+    keys: set[str] = set()
+
+    async def post_webhook(client: httpx.AsyncClient, url: str, **kwargs: Any) -> httpx.Response:
+        assert url == _WEBHOOK_URL
+        assert client.timeout.read == 3.0
+        calls.append(kwargs["json"])
+        return httpx.Response(204, request=httpx.Request("POST", url))
+
+    async def claim(_redis: Redis, key: str, _value: str, *, nx: bool, ex: int) -> bool:
+        assert nx and ex == 60
+        if key in keys:
+            return False
+        keys.add(key)
+        return True
+
+    monkeypatch.setitem(settings.__dict__, "alert_webhook_url", _WEBHOOK_URL)
+    monkeypatch.setitem(settings.__dict__, "alert_public_base_url", "https://demo.invalid/")
+    monkeypatch.setattr(httpx.AsyncClient, "post", post_webhook)
+    monkeypatch.setattr(Redis, "set", claim)
+    return calls
+
+
+async def post_alert_request(content: str = "門診時間？") -> httpx.Response:
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
+        response = await c.request("POST", "/v1/chat/completions", json={
+            "messages": [{"role": "user", "content": content}],
+        })
+    await asyncio.sleep(0)
+    return response
+
+
+async def test_alert_webhook_deduplicates_and_uses_only_safe_metadata(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, webhook: list[dict[str, Any]],
+) -> None:
+    original = "我的身分證是 A123456789，另有內部標記 cnry-private-test"
+    output = "模型回答：cnry-private-test"
+    use_llm(monkeypatch, FakeLLM(output))
+    app.state.guards = {
+        Stage.PROMPT: [CanaryGuard(token_factory=lambda: "private-test")],
+        Stage.OUTPUT: [make_guard(
+            "output.leak", Stage.OUTPUT, Action.BLOCK,
+            reasons=["canary_leak", f"rule:{original}", "cnry-private-test", "A123456789"],
+            findings=[{"text": original, "answer": output}],
+        )],
+    }
+
+    response = await post_alert_request(original)
+    repeated = await post_alert_request(original)
+    assert response.status_code == repeated.status_code == 200
+    rid = response.headers["X-Request-ID"]
+    assert len(webhook) == 1
+    assert webhook[0] == {
+        "content": f"安全告警：block / high · output.leak · https://demo.invalid/events/{rid}",
+        "request_id": rid, "decision": "block", "severity": "high",
+        "guards": ["output.leak"], "reasons": ["canary_leak", "rule"],
+        "event_url": f"https://demo.invalid/events/{rid}",
+    }
+
+
+@pytest.mark.parametrize(("action", "threshold", "url", "sent"), [
+    (Action.ALLOW, "low", _WEBHOOK_URL, False),
+    (Action.FLAG, "high", _WEBHOOK_URL, False),
+    (Action.FLAG, "medium", _WEBHOOK_URL, True),
+    (Action.BLOCK, "critical", _WEBHOOK_URL, True),
+    (Action.BLOCK, "high", "", False),
+])
+async def test_webhook_respects_decision_threshold_and_url(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, webhook: list[dict[str, Any]],
+    action: Action, threshold: str, url: str, sent: bool,
+) -> None:
+    monkeypatch.setitem(settings.__dict__, "alert_min_severity", threshold)
+    monkeypatch.setitem(settings.__dict__, "alert_webhook_url", url)
+    use_llm(monkeypatch, FakeLLM())
+    app.state.guards = {
+        Stage.PROMPT: [make_guard("prompt.injection", Stage.PROMPT, action, reasons=["pg2_block"])],
+    }
+
+    assert (await post_alert_request()).status_code == 200
+    assert bool(webhook) is sent
+
+
+async def test_webhook_timeout_and_redis_failure_do_not_delay_response(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, webhook: list[dict[str, Any]],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    started = asyncio.Event()
+    release = asyncio.Event()
+
+    async def timeout(*_args: Any, **_kwargs: Any) -> httpx.Response:
+        started.set()
+        await release.wait()
+        raise httpx.ReadTimeout("測試逾時")
+
+    async def unavailable(*_args: Any, **_kwargs: Any) -> None:
+        raise ConnectionError("測試 Redis 無法使用")
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", timeout)
+    monkeypatch.setattr(Redis, "set", unavailable)
+    app.state.guards = {
+        Stage.PROMPT: [make_guard("prompt.injection", Stage.PROMPT, Action.BLOCK)],
+    }
+
+    try:
+        response = await asyncio.wait_for(post_alert_request(), timeout=2)
+        assert response.json()["x_guard"]["decision"] == "block"
+        await asyncio.wait_for(started.wait(), timeout=1)
+    finally:
+        release.set()
+    await asyncio.sleep(0)
+    assert "告警 webhook 傳送失敗" in caplog.text
 
 
 def test_sanitized_input_reaches_llm(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
@@ -15,6 +15,12 @@ class Settings(BaseSettings):
 
     database_url: str
     redis_url: str
+    alert_min_severity: Literal["low", "medium", "high", "critical"] = "high"
+    """Webhook 的最低事件嚴重度；BLOCK 一律符合條件。"""
+    alert_webhook_url: str = ""
+    """告警 webhook 位址，支援 Discord；留空停用。"""
+    alert_public_base_url: str = "http://localhost:5173"
+    """組成 webhook 事件連結的前端基底網址。"""
     jwt_secret: str = Field(min_length=32)
     jwt_expire_minutes: int = 60
     cors_origins: Annotated[list[str], NoDecode] = ["http://localhost:5173"]

@@ -136,6 +136,7 @@ export const GUARD_LABELS: Record<string, string> = {
   "memory.write": "記憶寫入",
   "memory.recall": "記憶召回",
   "runtime.metrics": "用量與 token 預算",
+  "runtime.risk": "使用者風險升級",
 }
 
 export const STAGE_ORDER = ["input", "dlp", "prompt", "retrieval", "tool", "output", "memory", "runtime"]
