@@ -112,9 +112,13 @@ class PromptInjectionGuard(BaseGuard):
             self._loaded = True
 
     async def score_text(self, text: str) -> float:
-        """共用已載入的分類器，分段取最高分，不呼叫 Judge。"""
+        """為知識庫文件分塊評分：共用已載入的 PG2／DeBERTa，分段取最高分，不呼叫 Judge。
+
+        不使用自訓練中文分類器：它只以使用者訊息訓練，實測把停車資訊、檢查須知、
+        聯絡名單等一般文件判為 0.99 以上（mmBERT 與 mDeBERTa 皆然），會讓正常文件被隔離。
+        """
         await self.load()
-        scorers = [scorer for scorer in (self._pg, self._deberta, self._zh) if scorer is not None]
+        scorers = [scorer for scorer in (self._pg, self._deberta) if scorer is not None]
         if not scorers and settings.guard_models_enabled:
             raise RuntimeError("未載入注入偵測模型")
         chunks = split_chunks(prepare_text(text), InjectionConfig().chunk_chars)
