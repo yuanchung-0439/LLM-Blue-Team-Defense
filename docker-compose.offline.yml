@@ -1,0 +1,52 @@
+name: blueteam-offline
+
+services:
+  backend:
+    image: blueteam-backend:offline
+    environment:
+      <<: &offline-environment
+        HF_HUB_OFFLINE: "1"
+        TRANSFORMERS_OFFLINE: "1"
+        HF_HUB_DISABLE_TELEMETRY: "1"
+        TIKTOKEN_CACHE_DIR: /root/.cache/huggingface/tiktoken
+        LITELLM_LOCAL_MODEL_COST_MAP: "True"
+        # 詞表快取缺失時立即失敗，交由大小 Guard 改用位元組估算。
+        HTTP_PROXY: http://127.0.0.1:9
+        HTTPS_PROXY: http://127.0.0.1:9
+        NO_PROXY: localhost,127.0.0.1,ollama,host.docker.internal
+        # 自訓練中文注入分類器；目錄不存在時只記警告，改由 DeBERTa 判斷
+        ZH_INJECTION_MODEL: /models/zh-injection
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
+      SEED_ANALYST_PASSWORD: ${SEED_ANALYST_PASSWORD:-}
+      SEED_USER01_PASSWORD: ${SEED_USER01_PASSWORD:-}
+      SEED_USER03_PASSWORD: ${SEED_USER03_PASSWORD:-}
+    volumes:
+      - type: bind
+        source: ${OFFLINE_DIR:-./offline}/hf-cache
+        target: /root/.cache/huggingface
+      - type: bind
+        source: ${OFFLINE_DIR:-./offline}/models
+        target: /models
+        read_only: true
+      - ./scripts:/app/scripts:ro
+
+  worker:
+    image: blueteam-backend:offline
+    environment: *offline-environment
+    volumes:
+      - type: bind
+        source: ${OFFLINE_DIR:-./offline}/hf-cache
+        target: /root/.cache/huggingface
+      - type: bind
+        source: ${OFFLINE_DIR:-./offline}/models
+        target: /models
+        read_only: true
+
+  frontend:
+    image: blueteam-frontend:offline
+
+  ollama:
+    volumes:
+      - type: bind
+        source: ${OFFLINE_DIR:-./offline}/ollama/models
+        target: /root/.ollama/models
