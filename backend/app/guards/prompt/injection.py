@@ -6,9 +6,9 @@
 - 可疑（DeBERTa ≥ `deberta_flag`、自訓練 zh 分類器 ≥ `zh_flag`、① 規則快篩 FLAG、或
   PG2 ≥ `pg_flag`）→ 呼叫 Judge：判定攻擊且信心 ≥ 門檻 → BLOCK；只有分類器（DeBERTa / zh）
   舉手且 Judge 判為正常 → ALLOW；其餘 → FLAG（進待審）。
-- 自訓練中文分類器（`settings.zh_injection_model`）在 v1 上漏網與誤擋都遠低於
-  DeBERTa。`deberta_flag=None` 時，若 PG2 缺席或 zh 訊號停用，DeBERTa 改用
-  `deberta_fallback_flag`。
+- 自訓練中文分類器（`settings.zh_injection_model`，預設為 mmBERT 微調版，
+  見 eval/train/MODEL_CARD.md）在 v1 中文子集上漏網與誤擋都遠低於 DeBERTa。
+  `deberta_flag=None` 時，若 PG2 缺席或 zh 訊號停用，DeBERTa 改用 `deberta_fallback_flag`。
 
 前處理：transformers 5 的 DeBERTa-v2 tokenizer 不做 NFKC，中文全形標點與零寬字元會變成 `[UNK]`
 而讓分數失真（實測差到 0.99），因此送入模型前一律 NFKC + 移除零寬字元。長文字分段取最高分。
