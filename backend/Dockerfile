@@ -16,6 +16,9 @@ RUN uv sync --frozen --no-install-project --no-cache
 ENV PATH="/app/.venv/bin:$PATH"
 
 COPY app ./app
+COPY alembic.ini ./
+COPY alembic ./alembic
+COPY scripts/download_hf_models.py ./download_hf_models.py
 
 EXPOSE 8000
 
