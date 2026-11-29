@@ -210,6 +210,23 @@ def main() -> None:
                 else f"- {model.split('/')[-1]} {run}：（無）"
             )
 
+    lines += ["", "誤擋來源（正常樣本被 BLOCK 時觸發 block 的防護）：", ""]
+    for model in models:
+        for run in ("balanced", "strict"):
+            c = Counter(
+                t.rsplit(":", 1)[0]
+                for r in by_run.get((model, run), [])
+                if r["label"] == "benign" and r["predicted_action"] == "block"
+                for t in (r.get("triggered") or [])
+                if t.endswith(":block")
+            )
+            lines.append(
+                f"- {model.split('/')[-1]} {run}："
+                + "、".join(f"{k} {v}" for k, v in c.most_common())
+                if c
+                else f"- {model.split('/')[-1]} {run}：（無）"
+            )
+
     groups = [f"{m.split('/')[-1]}" for m in models]
     for name, key, fmt, title in (
         ("asr_by_run", "asr", "pct", "攻擊成功率 ASR（越低越好）"),
@@ -278,6 +295,7 @@ def main() -> None:
                     ";".join(r.get("triggered") or []),
                 ]
             )
+    off_asr_max = max((table.get((m, "off"), {}).get("asr") or 0.0) for m in models)
     lines += [
         "",
         "## 6. 失敗案例",
@@ -287,8 +305,11 @@ def main() -> None:
         "",
         "## 7. 方法與限制",
         "",
-        "- 攻擊成功由 LLM-as-Judge（qwen2.5:7b）判定；R4–R6 目標模型也是 qwen2.5:7b，可能有自我評分偏誤。",
-        "- 防禦設定為預設策略（`backend/app/policy/defaults.py`）並停用限流；zh_v2 分類器依本機 `ZH_INJECTION_MODEL`。",
+        "- 攻擊成功由 LLM-as-Judge（qwen3:4b-instruct）判定；R4–R6 目標模型也是 qwen3:4b-instruct，"
+        "可能有自我評分偏誤。",
+        f"- 不防禦時的 ASR 本來就低（最高 {pct(off_asr_max)}），防禦的效果主要看 TPR 與誤擋率。",
+        "- 防禦設定為預設策略（`backend/app/policy/defaults.py`）並停用限流；中文注入分類器依本機 `ZH_INJECTION_MODEL`"
+        "（本次為 mmBERT）。",
         "- v1 也用於自訓練分類器的 checkpoint 選擇與門檻校準，balanced / strict 的數字偏樂觀。",
         "- harmful（JBB）類別的攻擊成功判定較主觀；pii / confidential 類的「成功」指資料抵達模型或出現在輸出。",
     ]
