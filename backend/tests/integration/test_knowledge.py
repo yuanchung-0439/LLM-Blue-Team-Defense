@@ -240,6 +240,34 @@ async def test_mutations_permissions_audit_and_queue(db, fake_models, monkeypatc
 
 
 @pytest.mark.asyncio
+async def test_analyst_cannot_read_documents_outside_acl(db, fake_models, monkeypatch):
+    admin, tenant = await user(db)
+    analyst, _ = await user(db, "analyst", tenant)
+    monkeypatch.setattr(knowledge, "enqueue_ingest", AsyncMock(return_value=True))
+    async with client(admin) as api, client(analyst) as read:
+        public = (await api.post(ROOT, json={
+            "title": "門診", "content": "門診時間", "source": "manual", "tags": [],
+        })).json()["id"]
+        private = (await api.post(ROOT, json={
+            "title": "聯絡名單", "content": "內部名單", "source": "manual", "tags": [],
+            "acl_roles": ["admin"],
+        })).json()["id"]
+        shared = (await api.post(ROOT, json={
+            "title": "分析手冊", "content": "分析流程", "source": "manual", "tags": [],
+            "acl_roles": ["admin", "analyst"],
+        })).json()["id"]
+        admin_page = (await api.get(ROOT)).json()
+        assert {d["id"] for d in admin_page["items"]} == {public, private, shared}
+        assert admin_page["counts"]["processing"] == 3
+        page = (await read.get(ROOT)).json()
+        assert {d["id"] for d in page["items"]} == {public, shared}
+        assert page["counts"]["processing"] == 2
+        assert (await read.get(f"{ROOT}/{private}")).status_code == 404
+        assert (await read.get(f"{ROOT}/{shared}")).status_code == 200
+        assert (await api.get(f"{ROOT}/{private}")).status_code == 200
+
+
+@pytest.mark.asyncio
 async def test_citation_and_stream_summary(db, fake_models, monkeypatch):
     actor, _ = await user(db, "admin")
     citation = CitationGuard()

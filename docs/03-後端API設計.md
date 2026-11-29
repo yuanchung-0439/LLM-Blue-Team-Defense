@@ -36,7 +36,7 @@
 | Prompt templates | `/api/v1/templates/*` | JWT（admin） | System prompt 模板 |
 | Events | `/api/v1/events/*` | JWT | 請求紀錄、安全事件、待審佇列 |
 | Dashboard | `/api/v1/dashboard/*` | JWT | 統計聚合 |
-| Knowledge | `/api/v1/knowledge/*` | JWT（admin） | RAG 文件上傳、入庫掃描 |
+| Knowledge | `/api/v1/knowledge/*` | JWT（admin；analyst 唯讀） | RAG 文件上傳、入庫掃描 |
 | Tools | `/api/v1/tools/approvals/*` | JWT | 待確認的工具呼叫 |
 | Eval | `/api/v1/eval/*` | JWT | 資料集、評測任務、結果 |
 | 管理操作稽核 | `/api/v1/audit-logs`、`/api/v1/audit-logs/facets` | JWT（admin） | 查詢管理操作與篩選選項 |
@@ -253,8 +253,8 @@ admin 可讀寫，analyst 唯讀。所有操作限同租戶。
 | 方法 | 路徑 | 行為 |
 |---|---|---|
 | POST | `/api/v1/knowledge/documents` | 接受 JSON 欄位 `title`、`content`、`source`（manual、upload、seed）、`acl_roles`（字串陣列或 null）、`tags`（字串陣列）、`filename`（字串或 null）。純文字或 Markdown 上限 200,000 字元。回傳 201 與 processing 狀態，並排入入庫工作。Redis 無法連線時在同一請求內處理。 |
-| GET | `/api/v1/knowledge/documents` | 接受 `status`、`limit`、`cursor`。回傳 `items`、`next_cursor` 與租戶各狀態的 `counts`。 |
-| GET | `/api/v1/knowledge/documents/{id}` | 回傳文件與按索引排序的遮罩分塊。 |
+| GET | `/api/v1/knowledge/documents` | 接受 `status`、`limit`、`cursor`。回傳 `items`、`next_cursor` 與租戶各狀態的 `counts`。analyst 只看得到 `acl_roles` 為 null 或包含 analyst 的文件，計數也只算這些文件。 |
+| GET | `/api/v1/knowledge/documents/{id}` | 回傳文件與按索引排序的遮罩分塊。analyst 讀取角色限制外的文件時回 404。 |
 | POST | `/api/v1/knowledge/documents/{id}/release` | 將 quarantined 文件改為 ready，保留分塊注入標記並寫入 `knowledge.release` 稽核。 |
 | POST | `/api/v1/knowledge/documents/{id}/quarantine` | 將 ready 文件改為 quarantined，寫入 `knowledge.quarantine` 稽核。 |
 | DELETE | `/api/v1/knowledge/documents/{id}` | 刪除文件與分塊並寫入 `knowledge.delete` 稽核，成功回傳 204。 |
