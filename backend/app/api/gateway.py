@@ -449,6 +449,8 @@ def _client_ip(request: Request) -> str | None:
 def _llm_kwargs(body: ChatRequest) -> dict[str, Any]:
     kwargs = {k: v for k in _PASSTHROUGH if (v := getattr(body, k)) is not None}
     kwargs.setdefault("temperature", settings.chat_temperature)
+    kwargs["max_tokens"] = min(kwargs.get("max_tokens", settings.max_output_tokens),
+                               settings.max_output_tokens)
     return kwargs
 
 

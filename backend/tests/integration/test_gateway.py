@@ -545,6 +545,19 @@ def test_gateway_passes_fallback_model(
     assert llm.kwargs[1]["fallback_model"] is None
 
 
+def test_gateway_caps_output_tokens(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # 實測 breeze2:8b 被要求背誦系統提示時會不斷重複，沒有上限時單筆請求卡住 9 分鐘
+    llm = use_llm(monkeypatch, FakeLLM())
+    monkeypatch.setattr(settings, "max_output_tokens", 1024)
+    post(client, "門診時間？")
+    post(client, "門診時間？", max_tokens=200)
+    post(client, "門診時間？", max_tokens=50_000)
+
+    assert [k["max_tokens"] for k in llm.kwargs] == [1024, 200, 1024]
+
+
 @pytest.mark.parametrize("stream", [False, True])
 def test_output_format_cleans_reply(
     client: TestClient, monkeypatch: pytest.MonkeyPatch, stream: bool
