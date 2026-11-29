@@ -1,5 +1,8 @@
 .api-keys-page { display: grid; gap: 1rem; min-width: 0; }
-.api-keys-page .flywheel-table td:first-child { white-space: normal; overflow-wrap: anywhere; }
+.api-keys-page .flywheel-table td:first-child { white-space: normal; overflow-wrap: anywhere; min-width: 10rem; }
+.api-keys-page .flywheel-table td:nth-last-child(-n+2) { white-space: nowrap; }
+.api-keys-page .flywheel-table td { vertical-align: middle; }
+.api-keys-page .flywheel-table thead { white-space: normal; word-break: keep-all; vertical-align: bottom; }
 .api-keys-revoked { color: var(--bt-muted); opacity: .72; }
 .api-keys-usage code { overflow-wrap: anywhere; color: var(--bt-text); }
 .api-keys-dialog { max-height: calc(100% - 2rem); overflow: auto; }
