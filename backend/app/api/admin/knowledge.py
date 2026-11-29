@@ -5,7 +5,7 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from sqlalchemy import func, select, tuple_
+from sqlalchemy import ColumnElement, and_, func, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import Session, require_role
@@ -48,7 +48,7 @@ async def list_documents(
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     cursor: UUID | Literal[""] | None = None,
 ) -> DocumentPage:
-    scope = Document.tenant_id == actor.tenant_id
+    scope = _readable(actor)
     query = select(Document).where(scope)
     if status:
         query = query.where(Document.status == status)
@@ -73,12 +73,20 @@ async def list_documents(
     )
 
 
+def _readable(actor: User) -> ColumnElement[bool]:
+    """同租戶；非 admin 另套用文件的角色限制，與檢索時的 ACL 一致。"""
+    scope: ColumnElement[bool] = Document.tenant_id == actor.tenant_id
+    if actor.role != "admin":
+        scope = and_(scope, or_(
+            Document.acl_roles.is_(None), Document.acl_roles.contains([actor.role]),
+        ))
+    return scope
+
+
 async def _tenant_document(
     session: AsyncSession, actor: User, document_id: UUID, *, lock: bool = False,
 ) -> Document:
-    query = select(Document).where(
-        Document.tenant_id == actor.tenant_id, Document.id == document_id,
-    )
+    query = select(Document).where(_readable(actor), Document.id == document_id)
     row = await session.scalar(query.with_for_update() if lock else query)
     if row is None:
         raise HTTPException(status_code=404, detail="找不到知識庫文件")
