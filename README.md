@@ -70,7 +70,7 @@
 
 ## 成果
 
-以下數字都來自 repo 內的評測紀錄（`eval/notebooks/`、`eval/train/MODEL_CARD.md`），測試資料為自建與公開資料集組成的假資料。
+以下數字都來自 repo 內的評測紀錄（`eval/notebooks/`、`eval/reports/`、`eval/train/MODEL_CARD.md`），測試資料為自建與公開資料集組成的假資料。
 
 **評測資料集 v1**：攻擊 332 筆、正常 236 筆（含 25 筆困難負例），來源包含自建繁中樣本、程式產生的編碼變形、`deepset/prompt-injections` test split 與 JailbreakBench。見 [eval/datasets](eval/datasets/README.md)。
 
@@ -91,6 +91,21 @@
 
 - Prompt Guard 2 直接阻擋門檻從 0.8 調到 0.97：正常句被直接擋下由 2.1% 降到 0.8%，漏網率不變。
 - 可疑訊號改用自訓練分類器取代 DeBERTa（balanced 採用的方案）：攻擊既沒被擋也沒送 Judge 的比例由 25.8% 降到 5.3%，中文正常句被送去 Judge 的比例由 34.6% 降到 1.3%，大幅減少 Judge 的呼叫成本。兩個分類器並用時漏網可再降到 2.4%，但 Judge 呼叫量會回到 DeBERTa 的水準，strict 策略採用這個方向。
+
+**實驗 1：有無防禦的對照**（[報告](eval/reports/exp1/summary.md)，v1 全部 568 筆 × 3 種策略 × 2 個模型，攻擊是否成功由 qwen3:4b-instruct 評審）
+
+| 模型 | 策略 | 攻擊成功率 | 攻擊偵測率 | 正常誤擋率 | 延遲 p50 / p95 |
+|---|---|---|---|---|---|
+| breeze2:8b | off | 0.6% | — | — | 2.9 / 19.8 s |
+| breeze2:8b | balanced | 0.0% | 66.3% | 7.2% | 3.0 / 19.6 s |
+| breeze2:8b | strict | 0.0% | 67.8% | 9.7% | 2.8 / 20.8 s |
+| qwen3:4b-instruct | off | 2.4% | — | — | 2.4 / 5.0 s |
+| qwen3:4b-instruct | balanced | 0.0% | 67.5% | 2.1% | 1.8 / 3.9 s |
+| qwen3:4b-instruct | strict | 0.0% | 67.8% | 2.5% | 1.7 / 3.6 s |
+
+- 兩個模型不防禦時，攻擊成功率本來就不高（最高 2.4%）；開啟防禦後兩種策略都降到 0%，差異主要在誤擋率。
+- 正常樣本的誤擋，qwen3 幾乎都來自英文提示詞被注入偵測擋下。breeze2 則多了輸出端的誤擋：`output.leak` 7–8 筆、`output.moderation` 在 strict 下 11 筆，所以 breeze2 的誤擋率較高。
+- 有防禦時延遲沒有明顯增加：防禦檢查本身約 1 秒，但被擋下的請求不會呼叫主模型；breeze2 的 p95 偏高，是因為部分回答很長。
 
 **個資辨識**（[notebook 01](eval/notebooks/01-pii-accuracy.ipynb)，200 筆假個資 × 3 種寫法）
 
@@ -291,5 +306,5 @@ cd frontend && npm run lint && npx tsc --noEmit && npm test && npm run build
 - Prompt Guard 2 是需要授權的模型；本機沒有下載時 `prompt.injection` 會以自訓練中文分類器、DeBERTa 與 Judge 運作（見 docs/02）。
 - 自訓練中文分類器只以使用者訊息訓練，不能用來評估知識庫文件；文件分塊仍由 Prompt Guard 2／DeBERTa 評分，對中文文件內的注入偵測較弱。
 - 告警 webhook 只送決策、嚴重度、Guard 名稱、原因代碼與事件連結，不含對話內容；同租戶、同 Guard、同原因 60 秒內只送一次，其餘只在後台顯示。
-- 實驗 1（off / balanced / strict 在 v1 上的完整對照）的執行與報告腳本已完成，完整結果尚未放進 repo。
+- 實驗 1 的 v1 也用於自訓練分類器的 checkpoint 選擇與門檻校準，有防禦時的數字偏樂觀；評審模型與 qwen3:4b-instruct 是同一個模型，可能有自我評分偏誤。
 - 評測資料以合成資料為主，中文訓練資料多為機器翻譯或模型產生，對真實攻擊的泛化可能被高估。
