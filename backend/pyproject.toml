@@ -46,7 +46,8 @@ dev = [
     "mypy>=1.14",
     "nbclient>=0.10",
     "nbformat>=5.10",
-    "openai>=1.60",
+    # openai 3.x 改用 httpx2，相容端點測試以 httpx 的 MockTransport 注入回應
+    "openai>=1.60,<3",
     "pytest>=8.3",
     "pytest-asyncio>=0.25",
     "ruff>=0.9",
