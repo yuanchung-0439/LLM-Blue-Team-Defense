@@ -42,8 +42,15 @@ try {
         -e 'JWT_SECRET=offline-preparation-placeholder-secret' -e 'PII_SALT=offline-placeholder' `
         backend python /app/download_hf_models.py
 
-    # 自訓練中文注入分類器（本機訓練產物，不在 Hugging Face 上）
+    # 自訓練中文注入分類器（不在 Hugging Face 上）：本機沒有時從 GitHub Release 下載
     $zhSource = if ($env:ZH_MODEL_DIR) { $env:ZH_MODEL_DIR } else { Join-Path $HOME '.cache/blueteam/models/zh-injection-mmbert' }
+    if (-not (Test-Path -LiteralPath (Join-Path $zhSource 'config.json') -PathType Leaf)) {
+        try {
+            & (Join-Path $PSScriptRoot 'download_zh_model.ps1') -Target $zhSource
+        } catch {
+            Write-Warning "中文注入分類器下載失敗：$($_.Exception.Message)"
+        }
+    }
     $zhTarget = Join-Path $Output 'models/zh-injection'
     New-Item -ItemType Directory -Force -Path (Join-Path $Output 'models') | Out-Null
     if (Test-Path -LiteralPath (Join-Path $zhSource 'config.json') -PathType Leaf) {

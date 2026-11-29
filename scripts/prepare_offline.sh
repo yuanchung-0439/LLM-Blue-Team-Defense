@@ -72,8 +72,12 @@ fi
     -e JWT_SECRET=offline-preparation-placeholder-secret -e PII_SALT=offline-placeholder \
     backend python /app/download_hf_models.py
 
-# 自訓練中文注入分類器（本機訓練產物，不在 Hugging Face 上）
+# 自訓練中文注入分類器（不在 Hugging Face 上）：本機沒有時從 GitHub Release 下載
 zh_source="${ZH_MODEL_DIR:-$HOME/.cache/blueteam/models/zh-injection-mmbert}"
+if [[ ! -f "$zh_source/config.json" ]]; then
+    bash scripts/download_zh_model.sh "$zh_source" ||
+        printf '警告：中文注入分類器下載失敗。\n' >&2
+fi
 mkdir -p "$OFFLINE_DIR/models"
 if [[ -f "$zh_source/config.json" ]]; then
     rm -rf "$OFFLINE_DIR/models/zh-injection"
