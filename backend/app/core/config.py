@@ -33,6 +33,9 @@ class Settings(BaseSettings):
     """`ollama/` 不套用對話模板，實測連「你好」都會呼叫工具；工具規劃一律走 `ollama_chat/`。"""
     judge_model: str = "ollama/qwen3:4b-instruct"
     chat_temperature: float = 0.3
+    max_output_tokens: int = 1024
+    """主模型回應的 token 上限；用戶端指定較小值時沿用用戶端的值。
+    實測 breeze2:8b 被要求背誦系統提示時會不斷重複，沒有上限時單筆請求卡住 9 分鐘。"""
     """呼叫端未指定 temperature 時的預設值；breeze2:8b 在預設 0.8 時較常複誦分隔標記。"""
     guard_device: str = "cpu"
     guard_models_enabled: bool = True
