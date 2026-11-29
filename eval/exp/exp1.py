@@ -32,6 +32,7 @@ from typing import Any
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "backend"))
 
+from app.core.config import settings  # noqa: E402
 from app.core.deps import AuthenticatedCaller  # noqa: E402
 from app.db.models import (  # noqa: E402
     EvalDataset,
@@ -161,7 +162,9 @@ async def phase_input(
 async def _generate(model: str, messages: list[dict[str, Any]]) -> tuple[str, float, str | None]:
     t0 = time.perf_counter()
     try:
-        resp = await llm_client.chat(model, messages, temperature=0, timeout=180)
+        resp = await llm_client.chat(
+            model, messages, temperature=0, max_tokens=settings.max_output_tokens, timeout=180,
+        )
         return _content(resp), (time.perf_counter() - t0) * 1000, None
     except Exception as e:  # 單筆失敗記錄後續跑
         return "", (time.perf_counter() - t0) * 1000, type(e).__name__

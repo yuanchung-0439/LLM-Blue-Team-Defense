@@ -248,7 +248,7 @@ async def chat_completions(
     initial = summarize_guard_context(ctx) if buffered else None
     t_llm = time.perf_counter()
     try:
-        kwargs = _llm_kwargs(body)
+        kwargs = {**_llm_kwargs(body), "fallback_model": settings.fallback_model or None}
         if body.stream and not buffered:
             kwargs.update(stream=True, stream_options={"include_usage": True})
         resp = await llm_client.chat(model, ctx.final_messages(), **kwargs)
@@ -449,6 +449,8 @@ def _client_ip(request: Request) -> str | None:
 def _llm_kwargs(body: ChatRequest) -> dict[str, Any]:
     kwargs = {k: v for k in _PASSTHROUGH if (v := getattr(body, k)) is not None}
     kwargs.setdefault("temperature", settings.chat_temperature)
+    kwargs["max_tokens"] = min(kwargs.get("max_tokens", settings.max_output_tokens),
+                               settings.max_output_tokens)
     return kwargs
 
 

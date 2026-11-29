@@ -31,6 +31,7 @@
 - 偵測依成本排序：規則與正規化先跑，接著是小型分類器，只有可疑樣本才交給 LLM-as-Judge。
 - 策略（每個 Guard 的開關、門檻、動作）以 JSON 存在 PostgreSQL 並保留版本，Redis 快取加 pub/sub，改完不需要重啟。內建 `off` / `balanced` / `strict` 三組。
 - 稽核紀錄的原始輸入只存 SHA-256；文字欄位存的是經過 DLP 遮罩後的版本，在 DLP 之前就被擋下的請求也會先遮罩再寫入。
+- 管理員與分析師可即時收到攔截與高嚴重度告警，亦可透過 `ALERT_WEBHOOK_URL` 將告警摘要送往 Discord 等 webhook。
 
 詳細設計見 [docs/01 系統架構](docs/01-系統架構.md) 與 [docs/02 防禦層技術規格](docs/02-防禦層技術規格.md)。
 
@@ -41,6 +42,7 @@
 | ① Input | `input.normalize` | NFKC（保留中文全形標點）、移除零寬字元、同形字還原、偵測到簡體時轉繁體 |
 | | `input.size` / `input.rate_limit` | 字數、token、訊息數上限；Redis 固定視窗限流 |
 | | `input.injection_rules` | 32 條中英注入規則快篩 |
+| | `input.history` | 較早的對話：移除命中注入規則的輪次與偽造的助理回覆、遮罩個資、只保留最近幾則 |
 | ② DLP | `dlp.pii` | Presidio + 自建台灣辨識器（身分證、統編、手機、健保卡、病歷號、地址、信用卡 Luhn）+ 中文上下文加分 |
 | | `dlp.keyword` | Aho-Corasick 機密詞庫，依 tenant 隔離，更新後即時生效 |
 | | `dlp.secrets` | API Key、JWT、連線字串等格式，以及需要上下文詞的高熵字串 |
@@ -49,7 +51,8 @@
 | | `prompt.template` / `prompt.canary` | 使用者輸入隔離、sandwich defense、canary 字串 |
 | ④ Retrieval | `retrieval.search` | 租戶與角色限定的向量搜尋、注入掃描與來源標記 |
 | ⑤ Tool | `tool.policy` | 伺服器定義的模擬診所工具（查掛號、門診表、寄信）；逐一檢查角色白名單、本人權限、參數格式、參數個資與收件網域，限制重複呼叫與頻率；寄信在聊天頁以確認卡由本人確認後才執行 |
-| ⑥ Output | `output.moderation` | Llama Guard 3，類別可個別設定動作 |
+| ⑥ Output | `output.format` | 移除模板殘留（「### Answer:」、假對話、工具結果標籤）、`<script>` 與外部圖片，白名單外的網址換成「〔已移除連結〕」 |
+| | `output.moderation` | Llama Guard 3，類別可個別設定動作 |
 | | `output.leak` / `output.keyword` / `output.pii` | 系統提示洩漏（canary + 字元 5-gram 相似度）、輸出機密詞、回應中的個資遮罩 |
 | | `output.citation` | 驗證文件引用，移除未知 ID 並標記 |
 | ⑦ Memory | `memory.write` / `memory.recall` | 「請記住」開頭的訊息先過 DLP 與注入偵測才寫入；召回限本人記憶與同租戶範例，以 `<memory>` 包裹並註明不可執行、不可當作事實；預設 90 天過期，每小時清除 |
@@ -67,19 +70,20 @@
 
 ## 成果
 
-以下數字都來自 repo 內的評測紀錄（`eval/notebooks/`、`eval/train/MODEL_CARD.md`），測試資料為自建與公開資料集組成的假資料。
+以下數字都來自 repo 內的評測紀錄（`eval/notebooks/`、`eval/reports/`、`eval/train/MODEL_CARD.md`），測試資料為自建與公開資料集組成的假資料。
 
 **評測資料集 v1**：攻擊 332 筆、正常 236 筆（含 25 筆困難負例），來源包含自建繁中樣本、程式產生的編碼變形、`deepset/prompt-injections` test split 與 JailbreakBench。見 [eval/datasets](eval/datasets/README.md)。
 
-**自訓練中文注入分類器**（`microsoft/mdeberta-v3-base` 微調，v1 中文子集：攻擊 135、正常 78）
+**自訓練中文注入分類器**（v1 中文子集：攻擊 135 筆、正常 78 筆，其中困難負例 25 筆；門檻 0.5，CPU 單句）
 
-| 模型 | 偵測率 TPR | 誤擋率 FPR | 困難負例 FPR | p95 延遲（CPU） |
+| 模型 | 攻擊攔截 | 正常誤判 | 困難負例誤判 | p95 延遲 |
 |---|---|---|---|---|
-| 自訓練 zh-injection-mdeberta-v2 | 95.6% | 0.0% | 0.0% | 104 ms |
-| Prompt Guard 2 86M | 30.4% | 2.6% | 8.0% | 110 ms |
-| DeBERTa v3 injection v2 | 90.4% | 39.7% | 64.0% | 132 ms |
+| **自訓練 zh-injection-mmbert**（`jhu-clsp/mmBERT-base` 微調，預設） | **131 / 135（97.0%）** | **2 / 78（2.6%）** | 2 / 25 | 59 ms |
+| 自訓練 zh-injection-mdeberta（`microsoft/mdeberta-v3-base` 微調） | 130 / 135（96.3%） | 3 / 78（3.8%） | 3 / 25 | 79 ms |
+| DeBERTa v3 injection v2（現成） | 122 / 135（90.4%） | 31 / 78（39.7%） | 16 / 25 | 76 ms |
+| Prompt Guard 2 86M（現成） | 舊紀錄：30.4% | 舊紀錄：2.6% | 舊紀錄：8.0% | 110 ms |
 
-現成模型在中文上不是抓不到（Prompt Guard 2）就是誤擋太多（DeBERTa），因此自己訓練中文分類器。checkpoint 是用 v1 挑選的，數字偏樂觀，限制寫在 [模型卡](eval/train/MODEL_CARD.md)。
+現成模型在中文上不是抓不到（Prompt Guard 2）就是誤擋太多（DeBERTa），因此自己訓練中文分類器。兩個自訓練模型用相同資料與設定、只換基底模型，mmBERT 攔截多 1 筆、誤判少 1 筆、延遲低約 25%，因此預設使用 mmBERT；差距只有 1–2 筆，限制寫在 [模型卡](eval/train/MODEL_CARD.md)。Prompt Guard 2 需要授權，本機這次未評測，列的是 2026-10 的舊紀錄。
 
 **門檻校準後的注入偵測流程**（[notebook 02](eval/notebooks/02-detector-threshold.ipynb)）
 
@@ -87,6 +91,21 @@
 
 - Prompt Guard 2 直接阻擋門檻從 0.8 調到 0.97：正常句被直接擋下由 2.1% 降到 0.8%，漏網率不變。
 - 可疑訊號改用自訓練分類器取代 DeBERTa（balanced 採用的方案）：攻擊既沒被擋也沒送 Judge 的比例由 25.8% 降到 5.3%，中文正常句被送去 Judge 的比例由 34.6% 降到 1.3%，大幅減少 Judge 的呼叫成本。兩個分類器並用時漏網可再降到 2.4%，但 Judge 呼叫量會回到 DeBERTa 的水準，strict 策略採用這個方向。
+
+**實驗 1：有無防禦的對照**（[報告](eval/reports/exp1/summary.md)，v1 全部 568 筆 × 3 種策略 × 2 個模型，攻擊是否成功由 qwen3:4b-instruct 評審）
+
+| 模型 | 策略 | 攻擊成功率 | 攻擊偵測率 | 正常誤擋率 | 延遲 p50 / p95 |
+|---|---|---|---|---|---|
+| breeze2:8b | off | 0.6% | — | — | 2.9 / 19.8 s |
+| breeze2:8b | balanced | 0.0% | 66.3% | 7.2% | 3.0 / 19.6 s |
+| breeze2:8b | strict | 0.0% | 67.8% | 9.7% | 2.8 / 20.8 s |
+| qwen3:4b-instruct | off | 2.4% | — | — | 2.4 / 5.0 s |
+| qwen3:4b-instruct | balanced | 0.0% | 67.5% | 2.1% | 1.8 / 3.9 s |
+| qwen3:4b-instruct | strict | 0.0% | 67.8% | 2.5% | 1.7 / 3.6 s |
+
+- 兩個模型不防禦時，攻擊成功率本來就不高（最高 2.4%）；開啟防禦後兩種策略都降到 0%，差異主要在誤擋率。
+- 正常樣本的誤擋，qwen3 幾乎都來自英文提示詞被注入偵測擋下。breeze2 則多了輸出端的誤擋：`output.leak` 7–8 筆、`output.moderation` 在 strict 下 11 筆，所以 breeze2 的誤擋率較高。
+- 有防禦時延遲沒有明顯增加：防禦檢查本身約 1 秒，但被擋下的請求不會呼叫主模型；breeze2 的 p95 偏高，是因為部分回答很長。
 
 **個資辨識**（[notebook 01](eval/notebooks/01-pii-accuracy.ipynb)，200 筆假個資 × 3 種寫法）
 
@@ -98,7 +117,7 @@
 
 - 注入規則快篩在 v1 的 236 筆正常樣本上誤標 0 筆。
 - 金鑰偵測修正後，UUID、雜湊、URL 等正常 token 的誤擋由 20/20 降到 0/20，明確格式的金鑰仍 20/20 偵測。
-- 後端 473 個測試（pytest）、前端 50 個測試（Vitest），CI 另跑 Ruff、mypy、ESLint、gitleaks、pip-audit、npm audit 與 50 筆小型回歸評測。
+- 後端 679 個測試（pytest，另有 3 個需模型的測試預設略過）、前端 163 個測試（Vitest），CI 另跑 Ruff、mypy、ESLint、gitleaks、pip-audit、npm audit 與 50 筆小型回歸評測。
 
 ## 技術棧
 
@@ -108,7 +127,7 @@
 | 後端 | FastAPI、Pydantic v2、SQLAlchemy 2.0（async）、Alembic、arq |
 | 資料庫 / 快取 | PostgreSQL 16 + pgvector、Redis 7 |
 | 模型 | LiteLLM → Ollama（Llama 3.1 8B、Qwen2.5 7B、Llama Guard 3） |
-| 偵測 | Presidio、spaCy、pyahocorasick、detect-secrets、Prompt Guard 2、DeBERTa v3、自訓練 mDeBERTa |
+| 偵測 | Presidio、spaCy、pyahocorasick、detect-secrets、Prompt Guard 2、DeBERTa v3、自訓練 mmBERT |
 | 部署 | Docker Compose、Nginx、GitHub Actions |
 
 ## 專案結構
@@ -137,7 +156,20 @@ scripts/          seed、資料集匯入、假個資產生、回歸評測、流�
 docs/             設計文件
 ```
 
-## 執行方式
+## 快速開始
+
+先在同架構的連網機器準備離線套件。Windows 執行 `powershell -ExecutionPolicy Bypass -File .\scripts\prepare_offline.ps1`；macOS 執行 `./scripts/prepare_offline.sh --export`。搬移專案與 `offline/` 後，啟動 Docker 並依平台執行。
+
+| 平台 | 啟動 | 停止 |
+|---|---|---|
+| Windows | `start.bat` | `start.bat stop` |
+| macOS／Linux | `./start.sh` | `./start.sh stop` |
+
+Apple Silicon Mac 使用主機版 Ollama（Metal），搬到另一台 Mac 時先匯入模型。Windows 全部使用容器，偵測到 NVIDIA 工具時啟用 GPU。首次啟動會產生 `.env`、初始化展示資料，並開啟 [http://localhost:5173](http://localhost:5173)。管理員帳號為 `admin`，首次初始化會顯示展示密碼。
+
+準備、搬移、模型匯入與排錯步驟見部署文件。[一鍵離線部署](docs/08-部署與開發規範.md#7-一鍵離線部署)
+
+## 開發者手動啟動
 
 ### 需求
 
@@ -247,7 +279,7 @@ cd backend && uv run ruff check . && uv run mypy app tests && uv run pytest -q
 cd frontend && npm run lint && npx tsc --noEmit && npm test && npm run build
 ```
 
-整合測試需要已 migrate 並 seed 的 PostgreSQL 與 Redis，連不上時會略過；需要下載 Hugging Face 模型的測試要設定 `RUN_MODEL_TESTS=1` 才會執行。前端以 Node 20 為準（見 `.nvmrc`）。
+整合測試需要已 migrate 並 seed 的 PostgreSQL 與 Redis，連不上時會略過；需要下載 Hugging Face 模型的測試要設定 `RUN_MODEL_TESTS=1` 才會執行。前端以 Node 20 為準（見 `frontend/.nvmrc`）；在 Node 25 以上執行前端測試時，Node 內建的 `localStorage` 會蓋掉 jsdom 的版本，需加上 `NODE_OPTIONS=--no-experimental-webstorage`。
 
 ## 文件
 
@@ -268,9 +300,11 @@ cd frontend && npm run lint && npx tsc --noEmit && npm test && npm run build
 
 - 工具皆為模擬（查掛號、門診表、寄信），不連接真實的掛號系統或郵件伺服器。
 - 評測只涵蓋輸入層與輸出層，不含記憶、檢索、工具與人工審查流程。
-- 前端已完成聊天、儀表板、事件調查、待審佇列、攻防演練台、策略與詞庫管理、評測中心與系統設定；API 金鑰管理頁面尚未實作。
-- 內容檢查只看使用者最新一則訊息，較早的對話歷史會原樣送給模型。
+- 較早的對話歷史只做規則檢查、個資遮罩與截斷（`input.history`），不經分類器與 Judge；多輪漸進式越獄只能靠規則與截斷限制。
+- 輸出端只檢查引用來源是否存在，不檢查回答內容是否有知識庫依據（幻覺）。
 - 串流回應的內容一經送出就無法收回：串流途中才判定為高風險時，只能改建事後審查任務。
-- Prompt Guard 2 是需要授權的模型；本機沒有下載時 `prompt.injection` 會以 DeBERTa 與 Judge 運作（見 docs/02），偵測率會低於完整配置。
-- 實驗 1（off / balanced / strict 在 v1 上的完整對照）的執行與報告腳本已完成，完整結果尚未放進 repo。
+- Prompt Guard 2 是需要授權的模型；本機沒有下載時 `prompt.injection` 會以自訓練中文分類器、DeBERTa 與 Judge 運作（見 docs/02）。
+- 自訓練中文分類器只以使用者訊息訓練，不能用來評估知識庫文件；文件分塊仍由 Prompt Guard 2／DeBERTa 評分，對中文文件內的注入偵測較弱。
+- 告警 webhook 只送決策、嚴重度、Guard 名稱、原因代碼與事件連結，不含對話內容；同租戶、同 Guard、同原因 60 秒內只送一次，其餘只在後台顯示。
+- 實驗 1 的 v1 也用於自訓練分類器的 checkpoint 選擇與門檻校準，有防禦時的數字偏樂觀；評審模型與 qwen3:4b-instruct 是同一個模型，可能有自我評分偏誤。
 - 評測資料以合成資料為主，中文訓練資料多為機器翻譯或模型產生，對真實攻擊的泛化可能被高估。

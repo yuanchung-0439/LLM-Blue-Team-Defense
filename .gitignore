@@ -61,6 +61,7 @@ models/
 # ORM 的 models 套件是程式碼，不是模型檔
 !backend/app/db/models/
 hf-cache/
+offline/
 .cache/
 *.safetensors
 *.bin

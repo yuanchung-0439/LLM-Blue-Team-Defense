@@ -101,6 +101,15 @@ const FIELD_LABELS: Record<string, string> = {
   repeat_limit: "10 分鐘內同參數上限",
   max_retries: "最大重試次數",
   require_confirmation: "需使用者確認的工具",
+  max_messages: "訊息則數上限",
+  injection_threshold: "歷史注入門檻",
+  mask_pii: "遮罩歷史個資",
+  scan_injection: "檢查歷史注入",
+  drop_client_system: "移除呼叫端 system 訊息",
+  strip_artifacts: "移除模板殘留",
+  strip_unsafe_markup: "移除 script 與外部圖片",
+  remove_unlisted_urls: "移除白名單外網址",
+  url_allowlist: "允許的網址網域",
 }
 
 export const GUARD_LABELS: Record<string, string> = {
@@ -108,6 +117,7 @@ export const GUARD_LABELS: Record<string, string> = {
   "input.size": "大小限制",
   "input.rate_limit": "限流",
   "input.injection_rules": "注入規則快篩",
+  "input.history": "多輪歷史檢查",
   "dlp.pii": "PII 偵測與遮罩",
   "dlp.keyword": "機密關鍵字",
   "dlp.secrets": "憑證 / 金鑰掃描",
@@ -117,6 +127,7 @@ export const GUARD_LABELS: Record<string, string> = {
   "prompt.template": "輸入隔離模板",
   "retrieval.search": "知識庫檢索（信任分數、注入掃描）",
   "tool.policy": "工具防護（白名單、權限、參數、確認）",
+  "output.format": "格式清理與網址白名單",
   "output.citation": "來源引用檢查",
   "output.leak": "系統提示洩漏",
   "output.moderation": "內容安全（Llama Guard）",
@@ -125,6 +136,7 @@ export const GUARD_LABELS: Record<string, string> = {
   "memory.write": "記憶寫入",
   "memory.recall": "記憶召回",
   "runtime.metrics": "用量與 token 預算",
+  "runtime.risk": "使用者風險升級",
 }
 
 export const STAGE_ORDER = ["input", "dlp", "prompt", "retrieval", "tool", "output", "memory", "runtime"]

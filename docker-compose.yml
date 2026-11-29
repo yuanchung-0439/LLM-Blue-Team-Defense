@@ -37,16 +37,21 @@ services:
     environment: &backend-environment
       DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://blueteam:change-me@postgres:5432/blueteam}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      ALERT_MIN_SEVERITY: ${ALERT_MIN_SEVERITY:-high}
+      ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
+      ALERT_PUBLIC_BASE_URL: ${ALERT_PUBLIC_BASE_URL:-http://localhost:5173}
       JWT_SECRET: ${JWT_SECRET:-}
       JWT_EXPIRE_MINUTES: ${JWT_EXPIRE_MINUTES:-60}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
       DEFAULT_MODEL: ${DEFAULT_MODEL:-ollama/breeze2:8b}
       TOOL_MODEL: ${TOOL_MODEL:-ollama_chat/qwen3:4b-instruct}
-      JUDGE_MODEL: ${JUDGE_MODEL:-ollama_chat/qwen3:4b-instruct}
+      FALLBACK_MODEL: ${FALLBACK_MODEL:-ollama/qwen3:4b-instruct}
+      JUDGE_MODEL: ${JUDGE_MODEL:-ollama/qwen3:4b-instruct}
       CHAT_TEMPERATURE: ${CHAT_TEMPERATURE:-0.3}
       HF_HOME: /root/.cache/huggingface
       HF_TOKEN: ${HF_TOKEN:-}
+      ZH_INJECTION_MODEL: ${ZH_INJECTION_MODEL:-}
       GUARD_DEVICE: ${GUARD_DEVICE:-cpu}
       PII_SALT: ${PII_SALT:-}
       DEMO_MODE: ${DEMO_MODE:-false}

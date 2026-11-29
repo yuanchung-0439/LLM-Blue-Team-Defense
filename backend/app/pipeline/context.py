@@ -83,6 +83,8 @@ class GuardContext(BaseModel):
     """工具回合的結果（spotlighting 包裹），不納入 `protected_prompt`。"""
     tool_summary: Any = None
     """本次工具回合的摘要（`ToolSummary`）；未執行工具回合時為 None。"""
+    history: list[dict[str, Any]] | None = None
+    """`input.history` 清理後的較早訊息（最新 user 訊息之前）；None 表示原樣送出。"""
     llm_output: str | None = None
     canary_token: str | None = None
     policy: Any = None
@@ -138,12 +140,15 @@ class GuardContext(BaseModel):
 
         - `system_prompt` 不為空時放在最前面（Gateway 的設定優先於呼叫端）。
         - 最後一則 user 訊息換成 `current_text`（已套用各層 SANITIZE，例如個資遮罩）。
-        - 其餘訊息原樣保留。v0.1 只檢查最新一則 user 訊息，歷史訊息不經 Pipeline。
+        - 較早的訊息：`input.history` 有清理時改用 `history`（截斷、移除注入、遮罩個資），
+          否則原樣保留。
         """
         messages = [dict(m) for m in self.messages]
         idx = _last_user_index(messages)
         if idx is not None:
             messages[idx]["content"] = self.current_text
+            if self.history is not None:
+                messages = [dict(m) for m in self.history] + messages[idx:]
         if prompt := self.system_prompt + self.retrieval_prompt + self.tool_prompt:
             messages.insert(0, {"role": "system", "content": prompt})
         return messages

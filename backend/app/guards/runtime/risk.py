@@ -23,8 +23,9 @@ from redis.asyncio import Redis
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.alerts import schedule_alert
 from app.db.models import Policy, PolicyVersion, User
-from app.guards.base import Action
+from app.guards.base import Action, GuardResult, Stage
 from app.pipeline.context import GuardContext
 from app.policy.defaults import get_default
 from app.policy.models import PolicySnapshot
@@ -87,11 +88,20 @@ class RiskTracker:
         if not await self._redis.set(level_key, ELEVATED, ex=LEVEL_TTL_SECONDS, nx=True):
             return False  # 已經升級過
         await self._set_user_level(ctx.user_id, ELEVATED)
-        await self._redis.publish(EVENTS_CHANNEL, json.dumps({
+        result = GuardResult(
+            guard="runtime.risk", stage=Stage.RUNTIME, action=Action.FLAG,
+            reasons=["risk_elevated"],
+        )
+        severity = "high"
+        payload = {
             "request_id": ctx.request_id, "tenant_id": ctx.tenant_id, "user_id": ctx.user_id,
-            "decision": Action.FLAG.value, "stage": "runtime", "guard": "runtime.risk",
-            "category": "risk_elevated", "severity": "high", "blocked_count": count,
-        }, ensure_ascii=False))
+            "decision": result.action.value, "stage": result.stage.value, "guard": result.guard,
+            "category": result.reasons[0], "severity": severity, "blocked_count": count,
+        }
+        try:
+            await self._redis.publish(EVENTS_CHANNEL, json.dumps(payload, ensure_ascii=False))
+        finally:
+            schedule_alert(ctx.tenant_id, ctx.request_id, severity, result)
         logger.warning("使用者 %s 在 %d 秒內被擋 %d 次，已自動升級為 strict",
                        ctx.user_id, self.window, count)
         return True

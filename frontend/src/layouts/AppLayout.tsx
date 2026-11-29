@@ -1,5 +1,7 @@
 import {
   Activity,
+  Bell,
+  BellOff,
   Beaker,
   BookOpen,
   BookText,
@@ -7,6 +9,7 @@ import {
   FlaskConical,
   Gauge,
   KeyRound,
+  ListChecks,
   LogOut,
   MessageSquareText,
   RefreshCcw,
@@ -16,10 +19,12 @@ import {
   SlidersHorizontal,
 } from "lucide-react"
 import type { LucideIcon } from "lucide-react"
-import { NavLink, Outlet, useNavigate } from "react-router-dom"
+import { Link, NavLink, Outlet, useNavigate } from "react-router-dom"
 
 import { useSystemInfo } from "@/api/hooks"
 import type { Role } from "@/api/types"
+import { LiveEventContext, useSecurityAlerts } from "@/components/events/liveEvents"
+import { LiveToast } from "@/components/LiveToast"
 import { useActivePolicy } from "@/components/policy/api"
 import { ScriptBar } from "@/demo/ScriptBar"
 import { usePresentationHotkeys } from "@/demo/usePresentationHotkeys"
@@ -49,6 +54,7 @@ const sections: { label: string; items: NavItem[] }[] = [
       { label: "監控儀表板", path: "/dashboard", icon: Gauge, roles: ["analyst", "admin"] },
       { label: "事件調查", path: "/events", icon: ScanSearch, roles: ["analyst", "admin"] },
       { label: "待審佇列", path: "/review", icon: Activity, roles: ["analyst", "admin"] },
+      { label: "稽核紀錄", path: "/audit-logs", icon: ListChecks, roles: ["admin"] },
     ],
   },
   {
@@ -75,8 +81,9 @@ export function AppLayout() {
   const logout = useAuthStore((state) => state.logout)
   const navigate = useNavigate()
   const active = useActivePolicy(Boolean(user))
-  const canReadSystemInfo = user?.role === "admin" || user?.role === "analyst"
-  const systemInfo = useSystemInfo(canReadSystemInfo)
+  const canMonitor = user?.role === "admin" || user?.role === "analyst"
+  const systemInfo = useSystemInfo(canMonitor)
+  const { events, status, toasts, muted, unread, toggleMute, dismiss, clearUnread } = useSecurityAlerts(canMonitor)
   usePresentationHotkeys()
   if (!user) return null
 
@@ -88,8 +95,9 @@ export function AppLayout() {
   const policyLabel = active.data?.policy_name
     ? `${active.data.policy_name} v${active.data.version}`
     : "—"
-  const model = canReadSystemInfo ? systemInfo.data?.default_model : undefined
+  const model = canMonitor ? systemInfo.data?.default_model : undefined
   const modelLabel = model?.replace(/^ollama\//, "") || "—"
+  const AlertIcon = muted ? BellOff : Bell
 
   return (
     <div className="workspace-shell">
@@ -104,6 +112,14 @@ export function AppLayout() {
           <span className="live-chip"><span className="live-chip__dot" aria-hidden="true" /> Live</span>
         </div>
         <div className="account">
+          {canMonitor && <div className="alert-controls">
+            <button type="button" className="button-secondary" aria-pressed={muted} onClick={toggleMute}>
+              <AlertIcon size={17} aria-hidden="true" />告警靜音
+            </button>
+            {unread > 0 && <Link
+              className="alert-unread" to="/events" aria-label={`未讀告警 ${unread} 則`} onClick={clearUnread}
+            >{unread}</Link>}
+          </div>}
           <span><strong>{user.username}</strong><small>{user.role}</small></span>
           <button type="button" className="button-secondary" onClick={signOut}><LogOut size={17} aria-hidden="true" />登出</button>
         </div>
@@ -129,7 +145,10 @@ export function AppLayout() {
           )
         })}
       </aside>
-      <main className="workspace-main"><Outlet /></main>
+      <main className="workspace-main">
+        <LiveEventContext.Provider value={{ events, status }}><Outlet /></LiveEventContext.Provider>
+      </main>
+      {canMonitor && !muted && <LiveToast items={toasts} onDismiss={dismiss} />}
       <ScriptBar />
     </div>
   )

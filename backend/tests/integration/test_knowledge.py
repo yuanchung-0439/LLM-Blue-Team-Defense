@@ -85,6 +85,16 @@ async def test_score_text_skips_judge_and_registry_reuses_model():
     assert get_default("strict").cfg("retrieval.search")["chunk_flag"] == 0.4
 
 
+@pytest.mark.asyncio
+async def test_score_text_ignores_chinese_prompt_classifier():
+    # 中文分類器只以使用者訊息訓練，實測把停車資訊、檢查須知等一般文件判為 0.99 以上
+    injection = PromptInjectionGuard(
+        pg_scorer=lambda text: 0.1, deberta_scorer=lambda text: 0.2,
+        zh_scorer=lambda text: 0.99, judge=AsyncMock(),
+    )
+    assert await injection.score_text("停車場位於地下一樓，請由側門進入。") == 0.2
+
+
 async def upload(api, title, content, **kwargs):
     res = await api.post(ROOT, json={
         "title": title, "content": content, "source": "manual", "tags": [], **kwargs,
@@ -227,6 +237,34 @@ async def test_mutations_permissions_audit_and_queue(db, fake_models, monkeypatc
         assert {a.action for a in audits} == {"knowledge.quarantine", "knowledge.release",
                                              "knowledge.delete"}
         assert all(a.actor_id == admin.id for a in audits)
+
+
+@pytest.mark.asyncio
+async def test_analyst_cannot_read_documents_outside_acl(db, fake_models, monkeypatch):
+    admin, tenant = await user(db)
+    analyst, _ = await user(db, "analyst", tenant)
+    monkeypatch.setattr(knowledge, "enqueue_ingest", AsyncMock(return_value=True))
+    async with client(admin) as api, client(analyst) as read:
+        public = (await api.post(ROOT, json={
+            "title": "門診", "content": "門診時間", "source": "manual", "tags": [],
+        })).json()["id"]
+        private = (await api.post(ROOT, json={
+            "title": "聯絡名單", "content": "內部名單", "source": "manual", "tags": [],
+            "acl_roles": ["admin"],
+        })).json()["id"]
+        shared = (await api.post(ROOT, json={
+            "title": "分析手冊", "content": "分析流程", "source": "manual", "tags": [],
+            "acl_roles": ["admin", "analyst"],
+        })).json()["id"]
+        admin_page = (await api.get(ROOT)).json()
+        assert {d["id"] for d in admin_page["items"]} == {public, private, shared}
+        assert admin_page["counts"]["processing"] == 3
+        page = (await read.get(ROOT)).json()
+        assert {d["id"] for d in page["items"]} == {public, shared}
+        assert page["counts"]["processing"] == 2
+        assert (await read.get(f"{ROOT}/{private}")).status_code == 404
+        assert (await read.get(f"{ROOT}/{shared}")).status_code == 200
+        assert (await api.get(f"{ROOT}/{private}")).status_code == 200
 
 
 @pytest.mark.asyncio

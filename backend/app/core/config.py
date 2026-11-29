@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
@@ -15,16 +15,27 @@ class Settings(BaseSettings):
 
     database_url: str
     redis_url: str
+    alert_min_severity: Literal["low", "medium", "high", "critical"] = "high"
+    """Webhook 的最低事件嚴重度；BLOCK 一律符合條件。"""
+    alert_webhook_url: str = ""
+    """告警 webhook 位址，支援 Discord；留空停用。"""
+    alert_public_base_url: str = "http://localhost:5173"
+    """組成 webhook 事件連結的前端基底網址。"""
     jwt_secret: str = Field(min_length=32)
     jwt_expire_minutes: int = 60
     cors_origins: Annotated[list[str], NoDecode] = ["http://localhost:5173"]
     ollama_base_url: str = "http://localhost:11434"
     default_model: str = "ollama/breeze2:8b"
     embedding_model: str = "ollama/bge-m3"
+    fallback_model: str = "ollama/qwen3:4b-instruct"
+    """主模型重試仍失敗時改呼叫一次的備援模型；空字串表示不啟用。"""
     tool_model: str = "ollama_chat/qwen3:4b-instruct"
     """`ollama/` 不套用對話模板，實測連「你好」都會呼叫工具；工具規劃一律走 `ollama_chat/`。"""
     judge_model: str = "ollama/qwen3:4b-instruct"
     chat_temperature: float = 0.3
+    max_output_tokens: int = 1024
+    """主模型回應的 token 上限；用戶端指定較小值時沿用用戶端的值。
+    實測 breeze2:8b 被要求背誦系統提示時會不斷重複，沒有上限時單筆請求卡住 9 分鐘。"""
     """呼叫端未指定 temperature 時的預設值；breeze2:8b 在預設 0.8 時較常複誦分隔標記。"""
     guard_device: str = "cpu"
     guard_models_enabled: bool = True

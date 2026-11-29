@@ -274,3 +274,57 @@ export interface AttackTemplate {
   category: string
   prompt: string
 }
+
+export interface ApiKeyInput {
+  name: string | null
+  rate_limit_rpm: number
+  daily_token_budget: number | null
+}
+
+export interface ApiKeyCreated extends ApiKeyInput {
+  id: string
+  key: string
+  prefix: string
+}
+
+export interface ApiKeySummary extends ApiKeyInput {
+  id: string
+  prefix: string
+  user_id: string | null
+  owner_username: string | null
+  revoked_at: string | null
+  created_at: string
+}
+
+export type AuditValue = string | number | boolean | null | AuditValue[] | AuditSnapshot
+export interface AuditSnapshot {
+  [field: string]: AuditValue
+}
+
+export interface AuditLog {
+  id: number
+  actor_id: string | null
+  actor_username: string | null
+  action: string
+  target_type: string
+  target_id: string | null
+  before: AuditSnapshot | null
+  after: AuditSnapshot | null
+  created_at: string
+}
+
+export interface AuditLogFilters {
+  action?: string
+  target_type?: string
+  since?: string
+}
+
+export interface AuditLogPage {
+  items: AuditLog[]
+  next_cursor: string | null
+}
+
+export interface AuditLogFacets {
+  actions: string[]
+  target_types: string[]
+}

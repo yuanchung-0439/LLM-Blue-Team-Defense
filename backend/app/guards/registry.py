@@ -11,6 +11,8 @@ from collections.abc import Iterable
 import app.guards as guards_package
 from app.guards.base import BaseGuard, Stage
 from app.guards.dlp.keyword import KeywordGuard
+from app.guards.input.history import HistoryGuard
+from app.guards.input.injection_rules import InjectionRulesGuard
 from app.guards.memory.write import MemoryWriteGuard
 from app.guards.output.keyword import OutputKeywordGuard
 from app.guards.retrieval.search import RetrievalSearchGuard
@@ -72,6 +74,10 @@ async def load_all_guards(
             continue
         by_stage.setdefault(guard.stage, []).append(guard)
     loaded = {guard.name: guard for group in by_stage.values() for guard in group}
+    for input_guard in by_stage.get(Stage.INPUT, ()):
+        rules = loaded.get("input.injection_rules")
+        if isinstance(input_guard, HistoryGuard) and isinstance(rules, InjectionRulesGuard):
+            input_guard.rules = rules
     for memory_guard in by_stage.get(Stage.MEMORY, ()):
         if isinstance(memory_guard, MemoryWriteGuard):
             memory_guard.pii = loaded.get("dlp.pii")
