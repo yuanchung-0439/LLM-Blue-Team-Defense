@@ -16,6 +16,8 @@ from app.db.models import AuditLog, Tenant, ToolCall, User
 from app.db.session import get_session
 from app.main import app
 
+from ._db import require_seeded_db
+
 AUDIT_PATH = "/api/v1/audit-logs"
 KEY_PATH = "/api/v1/api-keys"
 STAMP = datetime(2026, 11, 15, 12, tzinfo=UTC)
@@ -26,6 +28,7 @@ async def db(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[AsyncSession]:
     engine = create_async_engine(settings.database_url, poolclass=NullPool)
     try:
         async with engine.connect() as conn, conn.begin():
+            await require_seeded_db(conn)
             factory = async_sessionmaker(
                 conn, expire_on_commit=False, join_transaction_mode="create_savepoint",
             )
