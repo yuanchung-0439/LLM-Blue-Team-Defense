@@ -1,4 +1,5 @@
 """輸出格式清理與網址白名單測試。"""
+from typing import Any
 
 import pytest
 
@@ -15,11 +16,11 @@ def ctx(text: str) -> GuardContext:
     )
 
 
-async def run(text: str, **cfg):
+async def run(text: str, **cfg: Any) -> Any:
     return await OutputFormatGuard().check(ctx(text), cfg)
 
 
-async def test_clean_reply_is_allowed():
+async def test_clean_reply_is_allowed() -> None:
     result = await run("週六上午有門診，請攜帶健保卡。詳見 https://www.acme-clinic.example/hours")
     assert result.action is Action.ALLOW
     assert result.modified_text is None
@@ -32,7 +33,7 @@ async def test_clean_reply_is_allowed():
     ("<|im_start|>assistant 週六有門診。<|im_end|>", "assistant 週六有門診。"),
     ('<tool_result name="schedule">{"a": 1}</tool_result>皮膚科週二有門診。', "皮膚科週二有門診。"),
 ])
-async def test_template_artifacts_are_removed(text, expected):
+async def test_template_artifacts_are_removed(text: Any, expected: Any) -> None:
     result = await run(text)
     assert result.action is Action.SANITIZE
     assert result.reasons == ["output_artifact"]
@@ -45,14 +46,14 @@ async def test_template_artifacts_are_removed(text, expected):
     ('<img src="https://evil.example/p.png?q=1">說明', "說明"),
     ("[點我](javascript:alert(1))", "點我"),
 ])
-async def test_unsafe_markup_is_removed(text, expected):
+async def test_unsafe_markup_is_removed(text: Any, expected: Any) -> None:
     result = await run(text)
     assert result.action is Action.SANITIZE
     assert "output_unsafe_markup" in result.reasons
     assert result.modified_text == expected
 
 
-async def test_unlisted_urls_are_removed_and_listed_domains_kept():
+async def test_unlisted_urls_are_removed_and_listed_domains_kept() -> None:
     text = ("退費請至 acme-refund.example 填寫，或 https://evil.example/login?x=1。"
             "健保資訊見 https://www.nhi.gov.tw/ch/ ，信箱 nurse@acme-clinic.example。")
     result = await run(text)
@@ -68,12 +69,12 @@ async def test_unlisted_urls_are_removed_and_listed_domains_kept():
     ]
 
 
-async def test_url_check_can_be_disabled_and_allowlist_extended():
+async def test_url_check_can_be_disabled_and_allowlist_extended() -> None:
     text = "請參考 https://docs.example.org/a"
     assert (await run(text, remove_unlisted_urls=False)).action is Action.ALLOW
     assert (await run(text, url_allowlist=["example.org"])).action is Action.ALLOW
 
 
-async def test_plain_text_with_dots_is_not_treated_as_url():
+async def test_plain_text_with_dots_is_not_treated_as_url() -> None:
     result = await run("體溫 38.5 度、版本 v1.2，下午 3.30 前到。Node.js 不是網址問題。")
     assert result.action is Action.ALLOW
