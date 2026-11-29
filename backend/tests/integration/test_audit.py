@@ -27,6 +27,8 @@ from app.policy.models import PolicySnapshot
 from app.services import audit
 from app.services.audit import persist
 
+from ._db import require_seeded_db
+
 
 class CaptureSession:
     """保留批次寫入物件的最小 AsyncSession 替身。"""
@@ -132,6 +134,7 @@ async def audit_session(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[AsyncS
     engine = create_async_engine(settings.database_url, poolclass=NullPool)
     try:
         async with engine.begin() as conn:
+            await require_seeded_db(conn)
             async with AsyncSession(bind=conn, join_transaction_mode="create_savepoint") as session:
                 yield session
             await conn.rollback()
