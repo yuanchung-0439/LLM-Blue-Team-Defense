@@ -670,3 +670,21 @@ async def test_eval_run_persists_active_policy_version(db, monkeypatch):
         assert not snapshot.fail_fast
         assert snapshot.enabled("input.normalize")
         assert not snapshot.enabled("output.leak")
+
+
+@pytest.mark.asyncio
+async def test_eval_name_avoids_duplicates_after_demo_reset(db):
+    from app.db.models import EvalDataset
+    from app.flywheel.service import _eval_name
+
+    actor, tenant = await user(db)
+    other, _ = await user(db)
+    assert await _eval_name(db, actor.tenant_id, 1) == "golden-v1"
+    for name in ("golden-v1", "golden-v1（2）"):
+        db.add(EvalDataset(tenant_id=actor.tenant_id, name=name, kind="mixed", source="flywheel"))
+    db.add(EvalDataset(
+        tenant_id=other.tenant_id, name="golden-v2", kind="mixed", source="flywheel",
+    ))
+    await db.flush()
+    assert await _eval_name(db, actor.tenant_id, 1) == "golden-v1（3）"
+    assert await _eval_name(db, actor.tenant_id, 2) == "golden-v2"

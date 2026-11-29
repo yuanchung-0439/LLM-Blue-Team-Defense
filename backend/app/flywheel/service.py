@@ -228,14 +228,29 @@ async def export_lines(
         await rows.close()
 
 
+async def _eval_name(session: AsyncSession, tenant_id: UUID, version: int) -> str:
+    """評測資料集名稱；Demo 重置後版本號從 1 重新起算，遇到同名時加上序號。"""
+    base = f"golden-v{version}"
+    names = set(await session.scalars(select(EvalDataset.name).where(
+        EvalDataset.tenant_id == tenant_id, EvalDataset.name.startswith(base),
+    )))
+    if base not in names:
+        return base
+    n = 2
+    while f"{base}（{n}）" in names:
+        n += 1
+    return f"{base}（{n}）"
+
+
 async def to_eval(session: AsyncSession, actor: User, dataset_id: UUID) -> EvalConversion:
     dataset = await get_dataset(session, actor.tenant_id, dataset_id, status="sealed", lock=True)
     if dataset.eval_dataset_id is None:
         items = (await session.scalars(items_query(dataset.id))).all()
         labels = {item.label for item in items}
         kind = labels.pop() if len(labels) == 1 else "mixed"
+        name = await _eval_name(session, actor.tenant_id, dataset.version)
         converted = EvalDataset(
-            tenant_id=actor.tenant_id, name=f"golden-v{dataset.version}", kind=kind,
+            tenant_id=actor.tenant_id, name=name, kind=kind,
             source="flywheel",
         )
         session.add(converted)
