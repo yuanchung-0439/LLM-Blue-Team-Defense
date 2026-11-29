@@ -109,4 +109,5 @@ async def test_ollama_chat_models_use_local_ollama(monkeypatch: pytest.MonkeyPat
 
     await llm_client.chat("ollama_chat/llama-guard3:1b", [{"role": "user", "content": "嗨"}])
 
+    assert completion.await_args is not None
     assert completion.await_args.kwargs["api_base"] == settings.ollama_base_url

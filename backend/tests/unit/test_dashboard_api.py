@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 from sqlalchemy.dialects import postgresql
@@ -68,8 +69,11 @@ async def test_empty_summary_avoids_division_by_zero() -> None:
     assert result.total_cost_usd == 0
 
 
+_pg_dialect: Any = postgresql.dialect
+
+
 def test_bucket_supports_five_minute_interval() -> None:
     # Demo 現場的流量只有幾分鐘，1 小時範圍以 5 分鐘為一格。
-    sql = str(_bucket("5m").compile(dialect=postgresql.dialect()))
+    sql = str(_bucket("5m").compile(dialect=_pg_dialect()))
     assert "date_bin" in sql
-    assert "date_trunc" in str(_bucket("1h").compile(dialect=postgresql.dialect()))
+    assert "date_trunc" in str(_bucket("1h").compile(dialect=_pg_dialect()))

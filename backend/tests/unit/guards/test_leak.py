@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 
 from app.guards.base import Action
@@ -89,7 +91,9 @@ async def test_formatting_bypass_of_prompt_excerpt_is_blocked(
 
 
 @pytest.mark.asyncio
-async def test_recalled_memory_does_not_change_protected_prompt(monkeypatch):
+async def test_recalled_memory_does_not_change_protected_prompt(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     from types import SimpleNamespace
     from unittest.mock import AsyncMock
 
@@ -103,10 +107,10 @@ async def test_recalled_memory_does_not_change_protected_prompt(monkeypatch):
     class FakeSession:
         scalars = AsyncMock(return_value=[memory])
 
-        async def __aenter__(self):
+        async def __aenter__(self) -> Any:
             return self
 
-        async def __aexit__(self, *_):
+        async def __aexit__(self, *_: Any) -> Any:
             pass
 
     monkeypatch.setattr(recall, "async_session_factory", FakeSession)

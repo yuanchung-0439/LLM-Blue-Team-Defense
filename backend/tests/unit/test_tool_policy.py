@@ -1,7 +1,7 @@
 """工具參數、權限、頻率與執行限制測試。"""
-
 import asyncio
 from datetime import date
+from typing import Any
 from unittest.mock import AsyncMock
 
 import pytest
@@ -34,7 +34,7 @@ EMAIL = {"to": "example@acme-clinic.example", "subject": "提醒", "body": "掛�
         ("send_email", {**EMAIL, "extra": "值"}, "user", {}, "tool_args_invalid"),
     ],
 )
-async def test_authorization(name, args, role, cfg, reason):
+async def test_authorization(name: Any, args: Any, role: Any, cfg: Any, reason: Any) -> None:
     guard = ToolPolicyGuard()
     result, _ = await guard.authorize(
         CTX.model_copy(update={"caller_role": role}), name, args, ToolPolicyConfig(**cfg),
@@ -43,7 +43,7 @@ async def test_authorization(name, args, role, cfg, reason):
     assert (result.action is Action.BLOCK) == bool(reason)
 
 
-async def test_argument_dlp_blocks_or_masks_before_execution():
+async def test_argument_dlp_blocks_or_masks_before_execution() -> None:
     guard = ToolPolicyGuard()
     pii = AsyncMock()
     guard.pii = pii
@@ -52,7 +52,7 @@ async def test_argument_dlp_blocks_or_masks_before_execution():
     assert result.reasons == ["tool_args_pii"]
     assert safe == {}
 
-    async def check(ctx, cfg):
+    async def check(ctx: Any, cfg: Any) -> Any:
         assert cfg["action"] == "sanitize"
         if ctx.current_text == "掛號資料":
             return guard.result(Action.SANITIZE, modified_text="已遮罩")
@@ -64,12 +64,12 @@ async def test_argument_dlp_blocks_or_masks_before_execution():
     assert safe == {**EMAIL, "to": "redacted@acme-clinic.example", "body": "已遮罩"}
 
 
-async def test_duplicate_repeat_limit_and_pending():
+async def test_duplicate_repeat_limit_and_pending() -> None:
     redis = AsyncMock()
     redis.eval.side_effect = [1, 2, 1]
     guard = ToolPolicyGuard(redis)
     cfg = ToolPolicyConfig(repeat_limit=1)
-    seen = set()
+    seen: set[Any] = set()
     result, _ = await guard.evaluate(CTX, "get_appointment", {}, cfg, seen)
     assert result.action == Action.ALLOW
     result, _ = await guard.evaluate(CTX, "get_appointment", {}, cfg, seen)
@@ -81,8 +81,8 @@ async def test_duplicate_repeat_limit_and_pending():
     assert redis.eval.await_count == 3
 
 
-async def test_timeout_retries_then_returns_failure(monkeypatch):
-    async def slow(*args):
+async def test_timeout_retries_then_returns_failure(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def slow(*args: Any) -> Any:
         await asyncio.sleep(1)
 
     execution = AsyncMock(side_effect=slow)
@@ -93,7 +93,7 @@ async def test_timeout_retries_then_returns_failure(monkeypatch):
     assert execution.await_count == 2
 
 
-def test_defaults_and_policy_validation():
+def test_defaults_and_policy_validation() -> None:
     balanced, strict, off = (get_default(name) for name in ("balanced", "strict", "off"))
     for policy in (balanced, strict, off):
         validate_guard_configs(policy, [ToolPolicyGuard], strict=False)
@@ -106,7 +106,7 @@ def test_defaults_and_policy_validation():
         ToolPolicyConfig(allowed_tools={"user": ["unknown"]})
 
 
-async def test_mock_results_are_consistent():
+async def test_mock_results_are_consistent() -> None:
     first = await clinic.execute("list_clinic_schedule", {"department": "皮膚科"}, "user-a")
     second = await clinic.execute("list_clinic_schedule", {"department": "皮膚科"}, "user-b")
     assert first == second

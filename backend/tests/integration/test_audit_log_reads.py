@@ -2,6 +2,7 @@
 
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
+from typing import Any
 from uuid import uuid4
 
 import pytest
@@ -128,8 +129,14 @@ async def test_reads_filters_pages_and_facets(db: AsyncSession) -> None:
         ]:
             response = await http.get(AUDIT_PATH, params=params)
             assert [item["action"] for item in response.json()["items"]] == actions
-        for params in ({"limit": 0}, {"limit": 201}, {"cursor": "無效"}, {"cursor": 2**63}):
-            assert (await http.get(AUDIT_PATH, params=params)).status_code == 422
+        invalid: tuple[dict[str, Any], ...] = (
+            {"limit": 0},
+            {"limit": 201},
+            {"cursor": "無效"},
+            {"cursor": 2**63},
+        )
+        for bad in invalid:
+            assert (await http.get(AUDIT_PATH, params=bad)).status_code == 422
         assert (await http.get(AUDIT_PATH + "/facets")).json() == {
             "actions": [
                 "api_key.create", "api_key.revoke", "memory.expire",
