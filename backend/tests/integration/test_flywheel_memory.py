@@ -44,6 +44,8 @@ from app.review.risk import RiskAssessment
 from app.schemas.openai import REFUSAL
 from app.services import llm_client
 
+from ._db import require_seeded_db
+
 PII = "A123456789"
 VECTOR = [1.0] + [0.0] * 1023
 
@@ -53,6 +55,7 @@ async def db(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[AsyncSession]:
     engine = create_async_engine(settings.database_url, poolclass=NullPool)
     try:
         async with engine.connect() as connection, connection.begin() as transaction:
+            await require_seeded_db(connection)
             factory = async_sessionmaker(
                 connection, expire_on_commit=False, join_transaction_mode="create_savepoint",
             )
