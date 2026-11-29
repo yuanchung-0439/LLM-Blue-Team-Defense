@@ -1,9 +1,9 @@
 """工具回合、閘道摘要、確認與稽核的整合測試。"""
-
 import asyncio
 import json
 from datetime import datetime
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import AsyncMock
 from uuid import uuid4
 from zoneinfo import ZoneInfo
@@ -27,14 +27,14 @@ from integration.test_gateway import CALLER, _query, post
 pytestmark = pytest.mark.skipif(CALLER is None, reason="需要已 seed 的本機 PostgreSQL")
 
 
-def tool(name, **arguments):
+def tool(name: Any, **arguments: Any) -> Any:
     return SimpleNamespace(function=SimpleNamespace(
         name=name, arguments=json.dumps(arguments, ensure_ascii=False),
     ))
 
 
 @pytest.fixture
-def gateway(monkeypatch):
+def gateway(monkeypatch: pytest.MonkeyPatch) -> Any:
     assert CALLER is not None
     redis = AsyncMock()
     redis.eval.return_value = 1
@@ -52,7 +52,7 @@ def gateway(monkeypatch):
     ), raising=False)
     monkeypatch.setattr(app.state, "risk_tracker", None, raising=False)
 
-    async def chat(model, messages, **kwargs):
+    async def chat(model: Any, messages: Any, **kwargs: Any) -> Any:
         state.prompts.append((model, messages, kwargs))
         if kwargs.get("tools"):
             if state.fail:
@@ -61,7 +61,7 @@ def gateway(monkeypatch):
                 message=SimpleNamespace(tool_calls=state.planned),
             )])
         if kwargs.get("stream"):
-            async def chunks():
+            async def chunks() -> Any:
                 yield SimpleNamespace(choices=[SimpleNamespace(
                     delta=SimpleNamespace(content="已查看。"),
                 )])
@@ -82,7 +82,7 @@ def gateway(monkeypatch):
 
 
 @pytest.mark.parametrize("stream", [False, True])
-def test_round_results_and_final_summary(gateway, stream):
+def test_round_results_and_final_summary(gateway: Any, stream: Any) -> None:
     client, state = gateway
     state.planned = [
         tool("get_appointment", patient_id="P00000000"),
@@ -129,7 +129,7 @@ def test_round_results_and_final_summary(gateway, stream):
 
 
 @pytest.mark.parametrize("mode", ["empty", "failed", "off"])
-def test_round_skips_or_continues(gateway, mode):
+def test_round_skips_or_continues(gateway: Any, mode: Any) -> None:
     client, state = gateway
     if mode == "off":
         state.policy = get_default("off")
@@ -150,7 +150,7 @@ def test_round_skips_or_continues(gateway, mode):
         assert [(row.action, row.reasons) for row in rows] == [("allow", ["tool_model_timeout"])]
 
 
-def test_confirm_reject_expire_and_ownership(gateway):
+def test_confirm_reject_expire_and_ownership(gateway: Any) -> None:
     client, state = gateway
     state.planned = [tool("send_email", to="a@acme-clinic.example", subject="提醒", body="掛號")]
     ids = [post(client).json()["x_guard"]["tool"]["pending"][0]["id"] for _ in range(4)]
@@ -163,7 +163,7 @@ def test_confirm_reject_expire_and_ownership(gateway):
     state.role = "user"
     assert client.get("/api/v1/tool-calls").status_code == 403
 
-    def decide(id, action):
+    def decide(id: Any, action: Any) -> Any:
         return client.post(f"/v1/tool-calls/{id}/{action}")
 
     owner = state.caller
@@ -173,7 +173,7 @@ def test_confirm_reject_expire_and_ownership(gateway):
     assert decide(ids[0], "confirm").json()["status"] == "confirmed"
     assert decide(ids[0], "confirm").status_code == 409
     assert decide(ids[1], "reject").json()["status"] == "rejected"
-    async def backdate():
+    async def backdate() -> Any:
         async with async_session_factory.begin() as session:
             await session.execute(text(
                 "update tool_calls set created_at = now() - interval '16 minutes' "
@@ -197,7 +197,7 @@ def test_confirm_reject_expire_and_ownership(gateway):
     }
 
 
-def test_confirmed_lookup_message_lists_results(gateway):
+def test_confirmed_lookup_message_lists_results(gateway: Any) -> None:
     client, state = gateway
     state.policy = get_default("strict")
     state.planned = [tool("get_appointment")]

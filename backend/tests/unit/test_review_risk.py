@@ -1,4 +1,5 @@
 """人工審查風險分級與策略相容性。"""
+from typing import Any
 
 import pytest
 
@@ -24,7 +25,14 @@ from app.policy.models import PolicySnapshot
         ("input.other", Action.ALLOW, 1.0, [], "low", "approve"),
     ],
 )
-def test_review_risk(guard, action, score, categories, level, suggestion):
+def test_review_risk(
+    guard: Any,
+    action: Any,
+    score: Any,
+    categories: Any,
+    level: Any,
+    suggestion: Any,
+) -> None:
     from app.review.risk import assess
 
     stage = Stage(guard.split(".")[0])
@@ -43,7 +51,7 @@ def test_review_risk(guard, action, score, categories, level, suggestion):
     assert (risk.level, risk.suggested_action) == (level, suggestion)
 
 
-def test_review_policy_round_trip():
+def test_review_policy_round_trip() -> None:
     balanced = PolicySnapshot.model_validate({"stages": {}})
     assert balanced.review.medium_mode == "post"
     assert not get_default("off").review.enabled

@@ -14,8 +14,8 @@ export const reviewSchema = z.object({
   reuse: z.object({
     enabled: z.boolean().default(true),
     similarity: reviewThreshold.default(0.92),
-  }).default({}),
-}).passthrough()
+  }).prefault({}),
+}).loose()
 
 export type ReviewPolicy = z.infer<typeof reviewSchema>
 

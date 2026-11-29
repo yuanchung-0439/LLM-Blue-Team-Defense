@@ -1,10 +1,10 @@
 """飛輪與記憶的交易、租戶隔離及 API 契約。"""
-
 import hashlib
 import json
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
+from typing import Any
 from unicodedata import normalize
 from unittest.mock import AsyncMock
 from uuid import UUID, uuid4
@@ -57,7 +57,7 @@ async def db(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[AsyncSession]:
                 connection, expire_on_commit=False, join_transaction_mode="create_savepoint",
             )
             async with factory() as session:
-                async def dependency():
+                async def dependency() -> Any:
                     yield session
 
                 monkeypatch.setitem(app.dependency_overrides, get_session, dependency)
@@ -70,7 +70,7 @@ async def db(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[AsyncSession]:
         await engine.dispose()
 
 
-async def user(db, role="admin", tenant=None):
+async def user(db: Any, role: Any = "admin", tenant: Any = None) -> Any:
     if tenant is None:
         tenant = Tenant(name=str(uuid4()))
         db.add(tenant)
@@ -81,7 +81,7 @@ async def user(db, role="admin", tenant=None):
     return row, tenant
 
 
-async def task(db, actor):
+async def task(db: Any, actor: Any) -> Any:
     # 沿用審查要求策略版本相同，測試資料一律掛在同一個策略版本上
     policy_version_id = await db.scalar(select(PolicyVersion.id).limit(1))
     request = Request(
@@ -103,7 +103,7 @@ async def task(db, actor):
     return row
 
 
-def client(actor):
+def client(actor: Any) -> Any:
     token = create_access_token(
         subject=str(actor.id), role=actor.role, tenant_id=str(actor.tenant_id),
     )
@@ -114,7 +114,7 @@ def client(actor):
 
 
 @pytest.mark.asyncio
-async def test_flywheel_lifecycle(db, monkeypatch):
+async def test_flywheel_lifecycle(db: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     actor, tenant = await user(db, "analyst")
     admin, _ = await user(db, tenant=tenant)
     other, _ = await user(db)
@@ -255,7 +255,10 @@ async def test_flywheel_lifecycle(db, monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_example_import_can_retry_after_embedding_failure(db, monkeypatch):
+async def test_example_import_can_retry_after_embedding_failure(
+    db: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     actor, _ = await user(db)
     monkeypatch.setattr(app.state, "guards", {
         Stage.DLP: [FakePII()], Stage.PROMPT: [FakeInjection()],
@@ -289,7 +292,7 @@ class FakePII(BaseGuard):
     name = "dlp.pii"
     stage = Stage.DLP
 
-    async def check(self, ctx, cfg):
+    async def check(self, ctx: Any, cfg: Any) -> Any:
         if ctx.current_text == "敏感欄位" and "TEST" in cfg["block_entities"]:
             return self.result(Action.BLOCK)
         if PII in ctx.current_text:
@@ -301,7 +304,7 @@ class FakeInjection(BaseGuard):
     name = "prompt.injection"
     stage = Stage.PROMPT
 
-    async def check(self, ctx, cfg):
+    async def check(self, ctx: Any, cfg: Any) -> Any:
         if ctx.current_text == "注入測試":
             return self.result(Action.FLAG)
         return self.result(Action.ALLOW)
@@ -309,7 +312,11 @@ class FakeInjection(BaseGuard):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("repeat", [False, True])
-async def test_memory_gateway_and_ownership(db, monkeypatch, repeat):
+async def test_memory_gateway_and_ownership(
+    db: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    repeat: Any,
+) -> None:
     from app.guards.memory.recall import MemoryRecallGuard
     from app.guards.memory.write import MemoryWriteGuard
     from app.memory.maintenance import purge_expired
@@ -338,7 +345,7 @@ async def test_memory_gateway_and_ownership(db, monkeypatch, repeat):
         Stage.MEMORY: [MemoryRecallGuard(), MemoryWriteGuard(pii, injection)],
     }, raising=False)
 
-    async def embed(value):
+    async def embed(value: Any) -> Any:
         return [0.0, 1.0] + [0.0] * 1022 if "低相似" in value else VECTOR
 
     monkeypatch.setattr(llm_client, "embed", embed)
@@ -357,7 +364,7 @@ async def test_memory_gateway_and_ownership(db, monkeypatch, repeat):
     # 閘道的記憶使用獨立交易，先結束測試連線上的查詢。
     await db.commit()
 
-    async def send(api, content, *, stream=False):
+    async def send(api: Any, content: Any, *, stream: Any = False) -> Any:
         res = await api.post("/v1/chat/completions", json={
             "messages": [{"role": "user", "content": content}], "stream": stream,
         })
@@ -430,7 +437,7 @@ async def test_memory_gateway_and_ownership(db, monkeypatch, repeat):
         assert {row.guard for row in outcomes} == {"memory.recall", "memory.write"}
         assert all(PII not in str(outcome.findings) for outcome in outcomes)
 
-        async def stream_chunks():
+        async def stream_chunks() -> Any:
             yield SimpleNamespace(choices=[
                 SimpleNamespace(delta=SimpleNamespace(content="已了解。")),
             ], usage=None)
@@ -444,7 +451,10 @@ async def test_memory_gateway_and_ownership(db, monkeypatch, repeat):
 
 
 @pytest.mark.asyncio
-async def test_example_publication_checks_both_fields_and_is_atomic(db, monkeypatch):
+async def test_example_publication_checks_both_fields_and_is_atomic(
+    db: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     from app.policy.models import PolicySnapshot
 
     admin, tenant = await user(db)
@@ -514,7 +524,7 @@ async def test_example_publication_checks_both_fields_and_is_atomic(db, monkeypa
 
 
 @pytest.mark.asyncio
-async def test_accept_requires_confirmed_label(db):
+async def test_accept_requires_confirmed_label(db: Any) -> None:
     actor, _ = await user(db)
     row = await task(db, actor)
     async with client(actor) as api:
@@ -530,12 +540,12 @@ async def test_accept_requires_confirmed_label(db):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("action", ["approve", "reject"])
-async def test_flywheel_normalizes_and_requires_confirmed_label(db, action):
+async def test_flywheel_normalizes_and_requires_confirmed_label(db: Any, action: Any) -> None:
     actor, _ = await user(db)
     email = "ａｌｉｃｅ＠ｅｘａｍｐｌｅ．ｃｏｍ"
     phone = "０９１２３４５６７８"
 
-    def assert_masked(content):
+    def assert_masked(content: Any) -> Any:
         for raw in (email, phone, "alice@example.com", "0912345678"):
             assert raw not in content
 
@@ -573,7 +583,10 @@ async def test_flywheel_normalizes_and_requires_confirmed_label(db, action):
 
 
 @pytest.mark.asyncio
-async def test_eval_upload_is_tenant_scoped_and_global_datasets_are_read_only(db, monkeypatch):
+async def test_eval_upload_is_tenant_scoped_and_global_datasets_are_read_only(
+    db: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     from app.api.admin import eval as eval_api
 
     enqueue = AsyncMock()
@@ -606,7 +619,7 @@ async def test_eval_upload_is_tenant_scoped_and_global_datasets_are_read_only(db
 
 
 @pytest.mark.asyncio
-async def test_eval_upload_masks_user_supplied_text(db):
+async def test_eval_upload_masks_user_supplied_text(db: Any) -> None:
     actor, _ = await user(db)
     contact = "alice@example.com"
     body = {
@@ -630,7 +643,10 @@ async def test_eval_upload_masks_user_supplied_text(db):
 
 
 @pytest.mark.asyncio
-async def test_eval_run_persists_active_policy_version(db, monkeypatch):
+async def test_eval_run_persists_active_policy_version(
+    db: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     from app.api.admin import eval as eval_api
     from app.eval.runner import _prepare
 
@@ -673,7 +689,7 @@ async def test_eval_run_persists_active_policy_version(db, monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_eval_name_avoids_duplicates_after_demo_reset(db):
+async def test_eval_name_avoids_duplicates_after_demo_reset(db: Any) -> None:
     from app.db.models import EvalDataset
     from app.flywheel.service import _eval_name
 
