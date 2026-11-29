@@ -117,7 +117,7 @@
 
 - 注入規則快篩在 v1 的 236 筆正常樣本上誤標 0 筆。
 - 金鑰偵測修正後，UUID、雜湊、URL 等正常 token 的誤擋由 20/20 降到 0/20，明確格式的金鑰仍 20/20 偵測。
-- 後端 473 個測試（pytest）、前端 50 個測試（Vitest），CI 另跑 Ruff、mypy、ESLint、gitleaks、pip-audit、npm audit 與 50 筆小型回歸評測。
+- 後端 679 個測試（pytest，另有 3 個需模型的測試預設略過）、前端 163 個測試（Vitest），CI 另跑 Ruff、mypy、ESLint、gitleaks、pip-audit、npm audit 與 50 筆小型回歸評測。
 
 ## 技術棧
 
@@ -279,7 +279,7 @@ cd backend && uv run ruff check . && uv run mypy app tests && uv run pytest -q
 cd frontend && npm run lint && npx tsc --noEmit && npm test && npm run build
 ```
 
-整合測試需要已 migrate 並 seed 的 PostgreSQL 與 Redis，連不上時會略過；需要下載 Hugging Face 模型的測試要設定 `RUN_MODEL_TESTS=1` 才會執行。前端以 Node 20 為準（見 `.nvmrc`）。
+整合測試需要已 migrate 並 seed 的 PostgreSQL 與 Redis，連不上時會略過；需要下載 Hugging Face 模型的測試要設定 `RUN_MODEL_TESTS=1` 才會執行。前端以 Node 20 為準（見 `frontend/.nvmrc`）；在 Node 25 以上執行前端測試時，Node 內建的 `localStorage` 會蓋掉 jsdom 的版本，需加上 `NODE_OPTIONS=--no-experimental-webstorage`。
 
 ## 文件
 
