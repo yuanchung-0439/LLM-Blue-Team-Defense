@@ -21,10 +21,10 @@
 html[data-presentation="on"] {
   font-size: 20px;
   --bt-bg: #000;
-  --bt-surface: #0a0f16;
-  --bt-border: #5b7a96;
+  --bt-surface: #0d1117;
+  --bt-border: #6e7681;
   --bt-text: #fff;
-  --bt-muted: #d2e1ee;
+  --bt-muted: #c9d1d9;
 }
 html[data-presentation="on"] .side-rail { display: none; }
 html[data-presentation="on"] .pipeline-guard__name + .pipeline-guard__latency,

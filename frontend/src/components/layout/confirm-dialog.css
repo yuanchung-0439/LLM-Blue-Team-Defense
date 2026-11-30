@@ -8,6 +8,6 @@
   background: var(--bt-surface-raised);
 }
 
-.confirm-dialog::backdrop { background: rgb(4 13 26 / 76%); }
+.confirm-dialog::backdrop { background: rgb(1 4 9 / 72%); }
 .confirm-dialog p { margin: .8rem 0; }
 .confirm-dialog-actions { display: flex; justify-content: flex-end; gap: .6rem; }

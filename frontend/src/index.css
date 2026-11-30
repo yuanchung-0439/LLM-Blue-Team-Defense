@@ -4,27 +4,27 @@
 @custom-variant dark (&:is(.dark *));
 
 :root {
-  --background: #071426;
-  --foreground: #e8f0fb;
-  --card: #0c1e33;
-  --card-foreground: #e8f0fb;
-  --popover: #0c1e33;
-  --popover-foreground: #e8f0fb;
-  --primary: #7dd3fc;
-  --primary-foreground: #071426;
-  --secondary: #183653;
-  --secondary-foreground: #e8f0fb;
-  --muted: #17304a;
-  --muted-foreground: #b9c9d8;
-  --accent: #214a68;
-  --accent-foreground: #e8f0fb;
-  --destructive: #f87171;
-  --border: #2b4966;
-  --input: #2b4966;
-  --ring: #7dd3fc;
-  --radius: 0.75rem;
+  --background: #0e1116;
+  --foreground: #e6edf3;
+  --card: #161b22;
+  --card-foreground: #e6edf3;
+  --popover: #1c2129;
+  --popover-foreground: #e6edf3;
+  --primary: #58a6ff;
+  --primary-foreground: #0e1116;
+  --secondary: #1c2129;
+  --secondary-foreground: #e6edf3;
+  --muted: #1c2129;
+  --muted-foreground: #9aa4b2;
+  --accent: #1f2733;
+  --accent-foreground: #e6edf3;
+  --destructive: #f85149;
+  --border: #2a313c;
+  --input: #2a313c;
+  --ring: #79b8ff;
+  --radius: 0.625rem;
   font-family:
-    Inter, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+    "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
 }
@@ -77,8 +77,7 @@ a {
   place-items: center;
   padding: 2rem;
   background:
-    linear-gradient(120deg, rgb(20 80 120 / 18%), transparent 42%),
-    #071426;
+    #0e1116;
 }
 
 .status-panel {
@@ -87,9 +86,9 @@ a {
   grid-template-columns: auto 1fr;
   gap: 1.5rem;
   padding: clamp(1.5rem, 5vw, 3.5rem);
-  border: 1px solid #2b4966;
-  border-radius: 1rem;
-  background: #0c1e33;
+  border: 1px solid #2a313c;
+  border-radius: 12px;
+  background: #161b22;
   box-shadow: 0 1.5rem 4rem rgb(0 0 0 / 28%);
 }
 
@@ -98,15 +97,15 @@ a {
   place-items: center;
   width: 3.5rem;
   height: 3.5rem;
-  color: #7dd3fc;
-  border: 1px solid #386888;
+  color: #58a6ff;
+  border: 1px solid #2a313c;
   border-radius: 0.75rem;
-  background: #102b45;
+  background: rgb(88 166 255 / 14%);
 }
 
 .system-name {
   margin: 0 0 1.25rem;
-  color: #9eb4c9;
+  color: #9aa4b2;
   font-size: 0.875rem;
 }
 
