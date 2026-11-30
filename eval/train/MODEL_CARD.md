@@ -1,6 +1,6 @@
 # 模型卡：zh-injection-mmbert
 
-> 中文提示詞注入／越獄二元分類器，`prompt.injection` 的預設中文模型。模型檔放在本機 `~/.cache/blueteam/models/zh-injection-mmbert`，**不進 Git**；離線部署時由 `scripts/prepare_offline.*` 複製到 `offline/models/zh-injection`。本檔與 `eval/train/` 的腳本可完整重現。
+> 中文提示詞注入／越獄二元分類器，`prompt.injection` 的預設中文模型。模型檔放在本機 `~/.cache/blueteam/models/zh-injection-mmbert`，**不進 Git**，以 GitHub Release 附件發布，用 `scripts/download_zh_model.*` 下載並驗證 SHA-256；離線部署時由 `scripts/prepare_offline.*` 複製到 `offline/models/zh-injection`。本檔與 `eval/train/` 的腳本可完整重現。
 > 數字為 2026-11-28 在本機實測（transformers 5.20.2、torch 2.14.1，評測在 CPU 上單句執行），以實際環境重跑為準。完整結果見 `eval/reports/zh_detector.json`。
 
 ## 1. 基本資料
