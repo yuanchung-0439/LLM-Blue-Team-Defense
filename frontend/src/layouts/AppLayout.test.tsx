@@ -108,7 +108,7 @@ describe("AppLayout role navigation", () => {
   it("頂端列顯示系統預設模型並移除 ollama 前綴", async () => {
     renderFor("admin")
 
-    expect(await screen.findByText("模型：breeze2:8b")).toBeInTheDocument()
+    expect(await screen.findByText("模型 breeze2:8b")).toBeInTheDocument()
   })
 })
 

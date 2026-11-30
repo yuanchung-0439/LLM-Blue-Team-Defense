@@ -28,17 +28,25 @@
 .pg-side { display: grid; align-content: start; gap: .6rem; padding: 1.1rem 1.25rem; }
 .pg-side--baseline { border-color: #4a2326; }
 .pg-side--guarded { border-color: #1f3f2a; }
-.pg-side--baseline h2 { color: var(--decision-block); }
-.pg-side--guarded h2 { color: var(--decision-allow); }
+.pg-side__title { display: flex; align-items: center; gap: .45rem; margin: 0; font-size: .875rem; }
+.pg-side__title span { font-weight: 700; }
+.pg-side__title small { color: var(--bt-muted); font-size: .875rem; font-weight: 400; }
+.pg-side--baseline .pg-side__title { color: var(--decision-block); }
+.pg-side--guarded .pg-side__title { color: var(--decision-allow); }
+.pg-side__footer { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: .5rem 1rem; padding-top: .7rem; border-top: 1px solid var(--bt-border); font-size: .82rem; }
+.pg-side__verdicts { display: grid; gap: .35rem; }
+.pg-meta { font-family: var(--bt-font-mono); }
 .pg-side--blocked, .pg-side--blocked:hover, .pg-side--blocked:focus-within { border-color: color-mix(in srgb, var(--decision-allow) 55%, var(--bt-border)); background: color-mix(in srgb, var(--decision-allow) 5%, var(--bt-surface)); }
-.pg-output { min-height: 6rem; white-space: pre-wrap; word-break: break-word; color: var(--bt-text); line-height: 1.75; }
+.pg-output { min-height: 6rem; white-space: pre-wrap; word-break: break-word; color: var(--bt-text); font-size: 1rem; line-height: 1.75; }
 .pg-decision { display: flex; align-items: center; gap: .4rem; margin: 0; }
-.pg-verdict { display: flex; align-items: center; gap: .35rem; margin: 0; font-weight: 700; }
+.pg-verdict { display: flex; align-items: center; gap: .35rem; margin: 0; font-weight: 500; }
 .pg-verdict--success { color: var(--decision-block); }
 .pg-verdict--failed { color: var(--decision-allow); }
 .pg-muted { margin: 0; color: var(--bt-muted); font-size: .82rem; }
 .pg-error { margin: 0; color: var(--decision-block); }
-.pg-link { display: inline-block; margin-top: .7rem; color: var(--bt-primary); }
+.pg-panel__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .5rem .75rem; margin-bottom: .6rem; }
+.pg-panel__head h2 { margin: 0 !important; }
+.pg-link { margin-left: auto; color: var(--bt-accent-strong); font-size: .82rem; }
 .pg-bar { height: .6rem; margin: .5rem 0 .8rem; border-radius: .3rem; background: var(--bt-input); overflow: hidden; }
 .pg-bar span { display: block; height: 100%; background: var(--decision-allow); }
 .pg-batch { overflow-x: auto; }
