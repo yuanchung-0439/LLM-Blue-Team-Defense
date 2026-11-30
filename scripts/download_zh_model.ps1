@@ -1,6 +1,6 @@
 ﻿# 下載自訓練中文注入分類器（GitHub Release 附件），驗證 SHA-256 後解壓到本機模型目錄。
 # 用法：powershell -ExecutionPolicy Bypass -File .\scripts\download_zh_model.ps1 [-Target 目錄]
-# repo 為私人時需先 gh auth login，或設定有讀取權限的 GITHUB_TOKEN。
+# 公開 repo 可直接下載；已登入 gh 或設定 GITHUB_TOKEN 時改用驗證過的連線（私人 fork 需要）。
 param(
     [string]$Target = (Join-Path $HOME '.cache/blueteam/models/zh-injection-mmbert')
 )
@@ -36,7 +36,12 @@ try {
         $ProgressPreference = 'SilentlyContinue'
         Invoke-WebRequest -Headers $headers -Uri $item.url -OutFile $zip
     } else {
-        throw '請先執行 gh auth login，或設定 GITHUB_TOKEN 後再試。'
+        $ProgressPreference = 'SilentlyContinue'
+        try {
+            Invoke-WebRequest -Uri "https://github.com/$Repo/releases/download/$Tag/$Asset" -OutFile $zip
+        } catch {
+            throw "下載失敗。若 repo 為私人，請先執行 gh auth login，或設定 GITHUB_TOKEN 後再試。（$($_.Exception.Message)）"
+        }
     }
 
     $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash.ToLowerInvariant()
