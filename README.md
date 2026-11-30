@@ -196,6 +196,16 @@ ollama pull bge-m3
 
 若 Ollama 跑在容器，先執行 `docker compose --profile ollama up -d ollama`。下載腳本加上 `--compose`（Bash）或 `-Compose`（PowerShell）。啟動後端前，在 `.env` 設定 `OLLAMA_BASE_URL=http://ollama:11434`。
 
+### 下載中文注入分類器
+
+自訓練的中文注入分類器（約 1.1 GB）不進 Git，放在 GitHub Release 的附件。repo 為私人時，先以有權限的帳號執行 `gh auth login`，或設定 `GITHUB_TOKEN`：
+
+```bash
+bash scripts/download_zh_model.sh
+```
+
+Windows PowerShell 使用 `.\scripts\download_zh_model.ps1`。腳本會驗證 SHA-256，解壓到 `~/.cache/blueteam/models/zh-injection-mmbert`。離線準備腳本在本機找不到分類器時會自動下載。在主機執行後端時，於 `.env` 設定 `ZH_INJECTION_MODEL` 為該目錄；沒有分類器時 `prompt.injection` 改由 DeBERTa 判斷，中文正常句的誤擋較多。
+
 ### 用 Docker Compose 啟動
 
 ```bash
