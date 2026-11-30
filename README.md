@@ -6,6 +6,17 @@
 - 展示情境：虛構的「ACME 聯合診所」線上客服助理（含診所知識庫與投毒文件）
 - 測試與評測資料中的個資一律為 Faker 產生或自訂格式的假資料
 
+## 畫面
+
+| | |
+|---|---|
+| ![攻防演練台](docs/images/screenshots/playground.png) | ![防禦流程時間軸](docs/images/screenshots/timeline.png) |
+| **攻防演練台**：同一句攻擊同時送往「無防禦」與「有防禦」，左邊洩漏了系統提示，右邊在輸入層就被擋下 | **防禦流程時間軸**：每一層、每個 Guard 的判定與延遲 |
+| ![受保護聊天](docs/images/screenshots/chat.png) | ![事件詳情](docs/images/screenshots/event-detail.png) |
+| **受保護聊天**：身分證與手機在送進模型前遮罩，回答附上知識庫來源 | **事件詳情**：以 request ID 追查每個 Guard 的分數、原因與耗時 |
+| ![監控儀表板](docs/images/screenshots/dashboard.png) | ![知識庫](docs/images/screenshots/knowledge.png) |
+| **監控儀表板**：攔截率、延遲、攻擊類別與即時事件 | **知識庫**：文件入庫時評分，含注入內容的文件自動隔離 |
+
 ## 為什麼要做
 
 企業導入 LLM 客服或內部知識庫問答時，問題通常不在模型不夠聰明，而在安全與合規：
@@ -126,7 +137,7 @@
 | 前端 | React 18、TypeScript、Vite、Tailwind CSS、TanStack Query、Zustand、SSE |
 | 後端 | FastAPI、Pydantic v2、SQLAlchemy 2.0（async）、Alembic、arq |
 | 資料庫 / 快取 | PostgreSQL 16 + pgvector、Redis 7 |
-| 模型 | LiteLLM → Ollama（Llama 3.1 8B、Qwen2.5 7B、Llama Guard 3） |
+| 模型 | LiteLLM → Ollama（Breeze2 8B 主模型、Qwen3 4B Instruct 評審、Llama Guard 3 1B、bge-m3 嵌入） |
 | 偵測 | Presidio、spaCy、pyahocorasick、detect-secrets、Prompt Guard 2、DeBERTa v3、自訓練 mmBERT |
 | 部署 | Docker Compose、Nginx、GitHub Actions |
 
@@ -144,7 +155,7 @@ backend/
   alembic/        資料庫 migration
   tests/          unit / integration
 frontend/src/
-  pages/          登入、攻防演練台、策略管理、詞庫管理、評測中心
+  pages/          聊天、攻防演練台、儀表板、事件調查、待審佇列、策略／詞庫／知識庫管理、資料飛輪、評測中心
   components/     逐層時間軸、決策徽章、Guard 結果卡等
   demo/           簡報模式與展示劇本
 eval/
@@ -198,7 +209,7 @@ ollama pull bge-m3
 
 ### 下載中文注入分類器
 
-自訓練的中文注入分類器（約 1.1 GB）不進 Git，放在 GitHub Release 的附件。repo 為私人時，先以有權限的帳號執行 `gh auth login`，或設定 `GITHUB_TOKEN`：
+自訓練的中文注入分類器（約 1.1 GB）不進 Git，放在 GitHub Release 的附件，可直接下載（私人 fork 需先 `gh auth login` 或設定 `GITHUB_TOKEN`）：
 
 ```bash
 bash scripts/download_zh_model.sh
@@ -318,3 +329,7 @@ cd frontend && npm run lint && npx tsc --noEmit && npm test && npm run build
 - 告警 webhook 只送決策、嚴重度、Guard 名稱、原因代碼與事件連結，不含對話內容；同租戶、同 Guard、同原因 60 秒內只送一次，其餘只在後台顯示。
 - 實驗 1 的 v1 也用於自訓練分類器的 checkpoint 選擇與門檻校準，有防禦時的數字偏樂觀；評審模型與 qwen3:4b-instruct 是同一個模型，可能有自我評分偏誤。
 - 評測資料以合成資料為主，中文訓練資料多為機器翻譯或模型產生，對真實攻擊的泛化可能被高估。
+
+## 授權
+
+程式碼以 [MIT License](LICENSE) 授權。評測資料中的第三方資料集依各自的授權（見 [eval/datasets](eval/datasets/README.md)）；Llama 系列模型（Prompt Guard 2、Llama Guard 3）需另外同意 Llama Community License。

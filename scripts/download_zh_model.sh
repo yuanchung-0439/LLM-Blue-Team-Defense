@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 下載自訓練中文注入分類器（GitHub Release 附件），驗證 SHA-256 後解壓到本機模型目錄。
 # 用法：scripts/download_zh_model.sh [目標目錄]
-# repo 為私人時需先 `gh auth login`，或設定有讀取權限的 GITHUB_TOKEN。
+# 公開 repo 可直接下載；已登入 gh 或設定 GITHUB_TOKEN 時改用驗證過的連線（私人 fork 需要）。
 set -euo pipefail
 
 TAG="${ZH_MODEL_TAG:-v1.0.2}"
@@ -29,8 +29,10 @@ elif [[ -n "${GITHUB_TOKEN:-}" ]]; then
     curl -fL --retry 3 -H "Authorization: Bearer $GITHUB_TOKEN" -H 'Accept: application/octet-stream' \
         -o "$work/$ASSET" "$asset_url"
 else
-    printf '請先執行 gh auth login，或設定 GITHUB_TOKEN 後再試。\n' >&2
-    exit 1
+    curl -fL --retry 3 -o "$work/$ASSET" "https://github.com/$REPO/releases/download/$TAG/$ASSET" || {
+        printf '下載失敗。若 repo 為私人，請先執行 gh auth login，或設定 GITHUB_TOKEN 後再試。\n' >&2
+        exit 1
+    }
 fi
 
 if command -v sha256sum >/dev/null; then
