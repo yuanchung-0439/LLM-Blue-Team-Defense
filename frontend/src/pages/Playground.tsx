@@ -250,6 +250,7 @@ export function Playground() {
       <PageHeader id="pg-title" kicker="使用" title="攻防演練台" actions={<DemoControls />} />
       {fallback ? <p className="pg-fallback" role="status">使用預存回應（LLM 逾時）</p> : null}
 
+      <div className="card pg-composer">
       <div className="pg-categories" role="group" aria-label="攻擊類別">
         <button type="button" aria-pressed={category === ""} onClick={() => setCategory("")}>全部</button>
         {categories.map((c) => (
@@ -300,13 +301,14 @@ export function Playground() {
         <span className="pg-spacer" />
         <label className="pg-inline"><input type="checkbox" checked={withBaseline}
                onChange={(e) => setWithBaseline(e.target.checked)} />連發時也跑無防禦</label>
-        <button type="button" className="button-primary" disabled={running || !text.trim()} onClick={() => void launch()}>
+        <button type="button" className="button-primary pg-fire" disabled={running || !text.trim()} onClick={() => void launch()}>
           <Swords size={16} aria-hidden />{running ? "執行中…" : "發動"}
         </button>
         <button type="button" disabled={running || !category} onClick={launchBatch}
                 title={category ? "" : "先選擇攻擊類別"}>
           <Repeat size={16} aria-hidden />一鍵連發
         </button>
+      </div>
       </div>
 
       {showInvisible ? (

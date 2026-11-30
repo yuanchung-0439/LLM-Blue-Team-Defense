@@ -81,6 +81,13 @@
   color: var(--bt-muted);
 }
 
+.events-table th { font-size: .82rem; font-weight: 500; }
+.events-table tbody tr:hover { background: var(--bt-surface-raised); }
+.events-table td:first-child,
+.events-table td:nth-child(3),
+.events-table td:last-child { font-family: var(--bt-font-mono); font-size: .82rem; }
+.events-table td:nth-child(3) { color: var(--bt-text-soft); }
+
 .events-pagination {
   display: flex;
   flex-wrap: wrap;
@@ -170,3 +177,6 @@
 .guard-gantt__bar--sanitize { background: var(--decision-sanitize); }
 .guard-gantt__bar--flag { background: var(--decision-flag); }
 .guard-gantt__bar--block { background: var(--decision-block); }
+
+.events-summary div:is(:nth-child(1), :nth-child(3), :nth-child(4)) dd,
+.guard-gantt__row > :first-child { font-family: var(--bt-font-mono); font-size: .85rem; }

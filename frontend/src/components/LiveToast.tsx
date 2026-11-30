@@ -27,8 +27,8 @@ const META: Record<Decision, { color: string; icon: LucideIcon; label: string }>
 
 const stackStyle: CSSProperties = {
   position: "fixed",
-  right: "1rem",
-  bottom: "1rem",
+  top: "5rem",
+  right: "1.25rem",
   zIndex: 50,
   display: "grid",
   gap: ".65rem",
@@ -59,12 +59,12 @@ function Toast({ item, onDismiss }: { item: LiveToastItem; onDismiss: LiveToastP
         gap: ".7rem",
         alignItems: "start",
         padding: ".85rem",
-        border: `1px solid ${color}`,
-        borderLeftWidth: ".3rem",
-        borderRadius: ".55rem",
+        border: "1px solid var(--bt-border)",
+        borderLeft: `3px solid ${color}`,
+        borderRadius: "10px",
         color: "var(--bt-text)",
         background: "var(--bt-surface-raised)",
-        boxShadow: "0 .65rem 1.5rem rgb(0 0 0 / 30%)",
+        boxShadow: "0 12px 28px rgb(1 4 9 / 55%)",
       }}
     >
       <Icon aria-hidden="true" color={color} size={20} />

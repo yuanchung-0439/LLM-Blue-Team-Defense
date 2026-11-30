@@ -28,7 +28,7 @@
   margin: 0;
 }
 .audit-logs-diff dt { white-space: normal; overflow-wrap: anywhere; }
-.audit-logs-diff :is(del, ins) { font-family: monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.audit-logs-diff :is(del, ins) { font-family: var(--bt-font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 .audit-logs-before { color: var(--decision-block); }
 .audit-logs-after { color: var(--decision-allow); }
 .audit-logs-more { justify-self: start; }

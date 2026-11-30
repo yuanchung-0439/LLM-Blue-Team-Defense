@@ -54,8 +54,8 @@
 .review-row-heading { font-size: .85rem; }
 .review-row-heading time { margin-inline-start: auto; }
 .review-risk { padding: .1rem .4rem; border: 1px solid currentColor; border-radius: 1rem; }
-.review-risk--high { color: #fda4af; }
-.review-risk--medium { color: #fcd34d; }
+.review-risk--high { color: #ff9b94; }
+.review-risk--medium { color: #e3b341; }
 .review-risk--low { color: var(--bt-muted); }
 .review-row--new { animation: review-arrive .65s ease-out; }
 @keyframes review-arrive {
@@ -81,4 +81,4 @@
 .review-suggested { font-weight: 700; color: var(--bt-text); }
 .review-reasons-title { margin: .9rem 0 .45rem; color: var(--bt-muted); font-size: .8rem; font-weight: 600; letter-spacing: .04em; }
 .review-reasons { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0; padding: 0; list-style: none; }
-.review-reasons code { display: inline-block; padding: .2rem .55rem; border: 1px solid var(--bt-border); border-radius: 999px; background: rgb(56 189 248 / 8%); color: var(--bt-text); font-size: .78rem; }
+.review-reasons code { display: inline-block; padding: .2rem .55rem; border: 1px solid var(--bt-border); border-radius: 999px; background: var(--decision-sanitize-bg); color: var(--bt-text); font-size: .78rem; }
