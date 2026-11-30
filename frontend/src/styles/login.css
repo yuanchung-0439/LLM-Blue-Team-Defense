@@ -31,3 +31,5 @@
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
 }
 .login-intro .page-header__title em { color: var(--bt-accent); }
+.login-page .page-header__content { display: block; }
+.login-page .page-header p.page-header__description { margin-top: .6rem; }

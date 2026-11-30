@@ -103,25 +103,25 @@ export function AppLayout() {
     <div className="workspace-shell">
       <header className="top-bar">
         <NavLink className="brand" aria-label="LLM Blue Team" to={user.role === "user" ? "/chat" : "/dashboard"}>
-          <span className="brand-mark" aria-hidden="true"><ShieldCheck size={22} /></span>
-          <span className="brand-copy"><strong>LLM Blue Team</strong><small>藍隊防禦閘道</small></span>
+          <ShieldCheck className="brand-mark" size={22} strokeWidth={2} aria-hidden="true" />
+          <span className="brand-copy"><strong>LLM Blue Team</strong><small className="sr-only">藍隊防禦閘道</small></span>
         </NavLink>
         <div className="top-bar-context" aria-label="目前執行環境">
-          <span className="policy-chip">策略：{policyLabel}</span>
-          <span className="model-chip">模型：{modelLabel} <ChevronDown size={14} aria-hidden="true" /></span>
-          <span className="live-chip"><span className="live-chip__dot" aria-hidden="true" /> Live</span>
+          <span className="policy-chip">策略 <b>{policyLabel}</b><span className="chip-dot" aria-hidden="true" /></span>
+          <span className="model-chip">模型 {modelLabel}<ChevronDown size={14} aria-hidden="true" /></span>
+          <span className="live-chip"><span className="live-chip__dot" aria-hidden="true" />Live</span>
         </div>
         <div className="account">
           {canMonitor && <div className="alert-controls">
-            <button type="button" className="button-secondary" aria-pressed={muted} onClick={toggleMute}>
-              <AlertIcon size={17} aria-hidden="true" />告警靜音
+            <button type="button" className="icon-button" aria-pressed={muted} aria-label="告警靜音" title="告警靜音" onClick={toggleMute}>
+              <AlertIcon size={17} aria-hidden="true" />
             </button>
             {unread > 0 && <Link
               className="alert-unread" to="/events" aria-label={`未讀告警 ${unread} 則`} onClick={clearUnread}
             >{unread}</Link>}
           </div>}
-          <span><strong>{user.username}</strong><small>{user.role}</small></span>
-          <button type="button" className="button-secondary" onClick={signOut}><LogOut size={17} aria-hidden="true" />登出</button>
+          <span className="account__name">{user.username}<small>{user.role}</small></span>
+          <button type="button" className="icon-button" aria-label="登出" title="登出" onClick={signOut}><LogOut size={17} aria-hidden="true" /></button>
         </div>
       </header>
       <aside className="side-rail" aria-label="主要導覽">
