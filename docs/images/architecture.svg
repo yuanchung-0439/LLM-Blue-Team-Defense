@@ -4,7 +4,7 @@
 <rect width="1280" height="1010" fill="url(#grid)"/>
 <rect width="1280" height="1010" fill="url(#halo1)"/>
 <rect width="1280" height="1010" fill="url(#halo2)"/>
-<text x="30" y="48" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="26" font-weight="800" fill="url(#title)" text-anchor="start">LLM 藍隊防禦閘道</text>
+<text x="30" y="48" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="26" font-weight="800" fill="url(#title)" text-anchor="start">LLM 藍隊防禦</text>
 <text x="262" y="48" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="26" font-weight="800" fill="#38d9f5" text-anchor="start">系統架構</text>
 <text x="30" y="74" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei','Heiti TC',sans-serif" font-size="13" font-weight="400" fill="#9cc3dc" text-anchor="start">全部容器化、可離線部署，資料不出內網。每次對話在送進模型前、模型回答後各檢查一次，判斷結果全部寫入稽核紀錄</text>
 <rect x="30" y="150" width="190" height="150" rx="12" fill="url(#card)" stroke="#1f5d80" stroke-width="1.4"/>

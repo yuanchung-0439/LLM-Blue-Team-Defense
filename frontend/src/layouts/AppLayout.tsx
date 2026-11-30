@@ -104,7 +104,7 @@ export function AppLayout() {
       <header className="top-bar">
         <NavLink className="brand" aria-label="LLM Blue Team" to={user.role === "user" ? "/chat" : "/dashboard"}>
           <ShieldCheck className="brand-mark" size={22} strokeWidth={2} aria-hidden="true" />
-          <span className="brand-copy"><strong>LLM Blue Team</strong><small className="sr-only">藍隊防禦閘道</small></span>
+          <span className="brand-copy"><strong>LLM Blue Team</strong><small className="sr-only">藍隊防禦</small></span>
         </NavLink>
         <div className="top-bar-context" aria-label="目前執行環境">
           <span className="policy-chip">策略 <b>{policyLabel}</b><span className="chip-dot" aria-hidden="true" /></span>
