@@ -30,9 +30,17 @@ export default function EventDetail() {
 
   return (
     <section className="events-page">
-      <PageHeader kicker="監控" title="事件詳情" actions={
-        <Link className="button-secondary" to={{ pathname: "/events", search }}>返回事件調查</Link>
-      } />
+      <Link className="events-back" to={{ pathname: "/events", search }}><span aria-hidden="true">← </span>返回事件調查</Link>
+      <PageHeader
+        title={data && !notFound ? <span className="events-id">{data.id}</span> : "事件詳情"}
+        description={data && !notFound ? (
+          <span className="events-verdict">
+            <DecisionBadge action={data.decision} />
+            {data.blocked_stage ? <span>攔截於 {data.blocked_stage}</span> : null}
+            {data.attack_category ? <span className="events-verdict__cat">{data.attack_category}</span> : null}
+          </span>
+        ) : undefined}
+      />
       {notFound ? (
         <p role="status">找不到這筆請求</p>
       ) : isPending ? (
@@ -45,18 +53,11 @@ export default function EventDetail() {
       )}
       {data && !notFound && (
         <>
-          <section className="card events-panel" aria-label="請求摘要">
-            <div className="events-summary-heading">
-              <h2 className="section-title">請求摘要</h2>
-              <DecisionBadge action={data.decision} />
-            </div>
+          <section className="events-meta" aria-label="請求摘要">
             <dl className="events-summary">
-              <div><dt>請求 ID</dt><dd>{data.id}</dd></div>
               <div><dt>時間</dt><dd><time dateTime={data.created_at}>{new Date(data.created_at).toLocaleString("zh-TW")}</time></dd></div>
               <div><dt>使用者 ID</dt><dd>{data.user_id ?? "—"}</dd></div>
               <div><dt>模型</dt><dd>{data.model}</dd></div>
-              <div><dt>攔截層</dt><dd>{data.blocked_stage ?? "—"}</dd></div>
-              <div><dt>類別</dt><dd>{data.attack_category ?? "—"}</dd></div>
               <div><dt>風險分數</dt><dd>{data.risk_score?.toFixed(2) ?? "—"}</dd></div>
               <div><dt>總延遲</dt><dd>{data.latency_total_ms == null ? "—" : `${data.latency_total_ms} ms`}</dd></div>
             </dl>

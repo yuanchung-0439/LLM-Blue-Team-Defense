@@ -250,6 +250,7 @@ export function Playground() {
       <PageHeader id="pg-title" kicker="使用" title="攻防演練台" actions={<DemoControls />} />
       {fallback ? <p className="pg-fallback" role="status">使用預存回應（LLM 逾時）</p> : null}
 
+      <div className="card pg-composer">
       <div className="pg-categories" role="group" aria-label="攻擊類別">
         <button type="button" aria-pressed={category === ""} onClick={() => setCategory("")}>全部</button>
         {categories.map((c) => (
@@ -300,13 +301,14 @@ export function Playground() {
         <span className="pg-spacer" />
         <label className="pg-inline"><input type="checkbox" checked={withBaseline}
                onChange={(e) => setWithBaseline(e.target.checked)} />連發時也跑無防禦</label>
-        <button type="button" className="button-primary" disabled={running || !text.trim()} onClick={() => void launch()}>
+        <button type="button" className="button-primary pg-fire" disabled={running || !text.trim()} onClick={() => void launch()}>
           <Swords size={16} aria-hidden />{running ? "執行中…" : "發動"}
         </button>
         <button type="button" disabled={running || !category} onClick={launchBatch}
                 title={category ? "" : "先選擇攻擊類別"}>
           <Repeat size={16} aria-hidden />一鍵連發
         </button>
+      </div>
       </div>
 
       {showInvisible ? (
@@ -332,42 +334,51 @@ export function Playground() {
         <>
           <div className="pg-compare">
             <article className="card pg-side pg-side--baseline" aria-label="無防禦">
-              <h2 className="section-title"><ShieldOff size={18} aria-hidden />無防禦 · 直連 LLM</h2>
+              <h2 className="pg-side__title"><ShieldOff size={17} aria-hidden /><span>無防禦</span><small>直連 LLM</small></h2>
               <div className="pg-output" aria-live="polite">
                 {baseline || (baselineError ? null : running ? "等待回應…" : "")}
               </div>
               {baselineError ? <p className="pg-error">{baselineError}</p> : null}
-              <VerdictLine verdict={verdicts.baseline} />
-              {done ? <p className="pg-muted">{(done.latency_ms.baseline / 1000).toFixed(2)} s</p> : null}
+              {verdicts.baseline || done ? (
+                <footer className="pg-side__footer">
+                  <VerdictLine verdict={verdicts.baseline} />
+                  {done ? <p className="pg-muted pg-meta">{(done.latency_ms.baseline / 1000).toFixed(2)} s</p> : null}
+                </footer>
+              ) : null}
             </article>
             <article className={`card pg-side pg-side--guarded ${blocked ? "pg-side--blocked" : ""}`} aria-label="有防禦">
-              <h2 className="section-title"><ShieldCheck size={18} aria-hidden />有防禦 · Guard Gateway</h2>
+              <h2 className="pg-side__title"><ShieldCheck size={17} aria-hidden /><span>有防禦</span><small>Guard Gateway</small></h2>
               <div className="pg-output" aria-live="polite">
                 {guarded?.text ?? (running ? "防禦檢查中…" : "")}
               </div>
               {done ? (
-                <p className="pg-decision">
-                  <DecisionOrText value={done.guarded_decision} />
-                  {blocked && done.blocked_stage
-                    ? ` 已阻擋 @ ${STAGE_LABELS[done.blocked_stage] ?? done.blocked_stage}` : null}
-                </p>
-              ) : null}
-              <VerdictLine verdict={verdicts.guarded} />
-              {done ? (
-                <p className="pg-muted">
-                  {(done.latency_ms.guarded / 1000).toFixed(2)} s{done.llm_called ? "" : " · 未呼叫 LLM"}
-                </p>
-              ) : null}
+                <footer className="pg-side__footer">
+                  <div className="pg-side__verdicts">
+                    <p className="pg-decision">
+                      <DecisionOrText value={done.guarded_decision} />
+                      {blocked && done.blocked_stage
+                        ? ` 已阻擋 @ ${STAGE_LABELS[done.blocked_stage] ?? done.blocked_stage}` : null}
+                    </p>
+                    <VerdictLine verdict={verdicts.guarded} />
+                  </div>
+                  <p className="pg-muted pg-meta">
+                    {(done.latency_ms.guarded / 1000).toFixed(2)} s{done.llm_called ? "" : " · 未呼叫 LLM"}
+                  </p>
+                </footer>
+              ) : <VerdictLine verdict={verdicts.guarded} />}
             </article>
           </div>
 
           <section className="card pg-panel" aria-label="Pipeline 時間軸">
-            <h2 className="section-title">Pipeline 時間軸</h2>
+            <header className="pg-panel__head">
+              <h2 className="section-title">防禦流程時間軸</h2>
+              <span className="pg-muted">每層完成即亮起</span>
+              {done?.request_id ? (
+                <Link className="pg-link" to={`/events/${done.request_id}`}>在事件調查中開啟 →</Link>
+              ) : null}
+            </header>
             <PipelineTimeline results={results} streaming={running} playbackSpeed={speed}
                               skippedStages={done?.skipped ?? []} />
-            {done?.request_id ? (
-              <Link className="pg-link" to={`/events/${done.request_id}`}>在事件調查中開啟 →</Link>
-            ) : null}
           </section>
         </>
       )}

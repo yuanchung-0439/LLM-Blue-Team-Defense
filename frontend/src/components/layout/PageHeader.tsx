@@ -14,8 +14,7 @@ export function PageHeader({ id, kicker, title, level = 1, description, actions 
 
   return (
     <header className="page-header">
-      <div className="page-header__content">
-        {kicker && <span className="page-header__kicker">{kicker}</span>}
+      <div className="page-header__content" data-kicker={kicker}>
         <Heading id={id} className="page-header__title">{title}</Heading>
         {description && <p className="page-header__description">{description}</p>}
       </div>

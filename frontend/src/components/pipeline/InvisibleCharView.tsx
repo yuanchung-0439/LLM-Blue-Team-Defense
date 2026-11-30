@@ -11,7 +11,7 @@ const markerStyle: CSSProperties = {
   border: "1px solid var(--decision-block)",
   borderRadius: ".25rem",
   color: "var(--decision-block)",
-  background: "rgb(251 113 133 / 12%)",
+  background: "var(--decision-block-bg)",
   fontSize: ".78em",
   fontWeight: 800,
 }
