@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "blueteam"
 version = "0.1.0"
-description = "LLM 藍隊防禦閘道後端"
+description = "LLM 藍隊防禦後端"
 requires-python = ">=3.11"
 dependencies = [
     "alembic>=1.14",

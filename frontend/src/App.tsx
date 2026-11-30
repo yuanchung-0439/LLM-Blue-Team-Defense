@@ -9,7 +9,7 @@ function HomePage() {
           <ShieldCheck size={34} strokeWidth={1.75} />
         </div>
         <div>
-          <p className="system-name">LLM 藍隊防禦閘道</p>
+          <p className="system-name">LLM 藍隊防禦</p>
           <h1 id="app-title">前端工作區已就緒</h1>
           <p className="description">
             React、路由、查詢快取與 Tailwind 已完成初始化，後續頁面會由各功能任務逐步接入。

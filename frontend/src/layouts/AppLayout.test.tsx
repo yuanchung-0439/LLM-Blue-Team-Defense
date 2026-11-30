@@ -74,10 +74,10 @@ afterEach(() => {
 })
 
 describe("AppLayout role navigation", () => {
-  it("頂欄顯示閘道品牌副標", () => {
+  it("頂欄顯示品牌副標", () => {
     renderFor("admin")
 
-    expect(screen.getByText("藍隊防禦閘道")).toBeInTheDocument()
+    expect(screen.getByText("藍隊防禦")).toBeInTheDocument()
   })
 
   it("一般使用者只看到聊天與演練台", () => {
